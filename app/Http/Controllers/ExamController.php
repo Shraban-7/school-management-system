@@ -35,9 +35,12 @@ class ExamController extends Controller
                 'created_at' => $e->created_at?->toDateString(),
             ]);
 
+        $userRole = $request->user()?->role?->value ?? 'admin';
+
         return Inertia::render('Admin/Exams/Index', [
             'exams' => $exams,
-            'sidebar' => app(DashboardController::class)->adminSidebar(),
+            'isTeacherPortal' => $userRole === 'teacher',
+            'sidebar' => app(DashboardController::class)->fullSidebar($userRole),
         ]);
     }
 
@@ -129,25 +132,68 @@ class ExamController extends Controller
             ->with('flash.message', 'Exam deleted successfully.');
     }
 
-    public function marks(Exam $exam): Response
+    public function marks(Request $request, Exam $exam): Response
     {
         $exam->load(['institution:id,name_en', 'session:id,session_name']);
+        $classId = $request->integer('class_id') ?: null;
+
+        $classes = \App\Models\ClassesAndSection::query()
+            ->where('institution_id', $exam->institution_id)
+            ->orderBy('class_level')
+            ->orderBy('section_name')
+            ->get(['id', 'class_level', 'section_name', 'shift'])
+            ->map(fn ($c) => [
+                'id' => $c->id,
+                'label' => trim("{$c->class_level} - {$c->section_name}"),
+                'class_level' => $c->class_level,
+            ])
+            ->values()
+            ->all();
+
+        $selectedClass = $classId
+            ? \App\Models\ClassesAndSection::query()->find($classId)
+            : null;
 
         $subjects = Subject::query()
             ->where('institution_id', $exam->institution_id)
-            ->select('id', 'name_en', 'full_marks', 'pass_marks')
+            ->where('is_active', true)
+            ->when($selectedClass, fn ($q) => $q->where('class_level', $selectedClass->class_level))
+            ->select([
+                'id',
+                'name_en',
+                'class_level',
+                'subject_type',
+                'full_marks',
+                'pass_marks',
+                'written_full_marks',
+                'written_pass_marks',
+                'mcq_full_marks',
+                'mcq_pass_marks',
+                'practical_full_marks',
+                'practical_pass_marks',
+            ])
             ->orderBy('name_en')
             ->get()
             ->map(fn (Subject $s) => [
                 'id' => $s->id,
                 'name_en' => $s->name_en,
+                'class_level' => $s->class_level,
+                'subject_type' => $s->subject_type ?? 'compulsory',
                 'full_marks' => (float) $s->full_marks,
                 'pass_marks' => (float) $s->pass_marks,
+                'written_full_marks' => $s->written_full_marks !== null ? (float) $s->written_full_marks : null,
+                'written_pass_marks' => $s->written_pass_marks !== null ? (float) $s->written_pass_marks : null,
+                'mcq_full_marks' => $s->mcq_full_marks !== null ? (float) $s->mcq_full_marks : null,
+                'mcq_pass_marks' => $s->mcq_pass_marks !== null ? (float) $s->mcq_pass_marks : null,
+                'practical_full_marks' => $s->practical_full_marks !== null ? (float) $s->practical_full_marks : null,
+                'practical_pass_marks' => $s->practical_pass_marks !== null ? (float) $s->practical_pass_marks : null,
             ])
             ->all();
 
         $students = Student::query()
             ->where('institution_id', $exam->institution_id)
+            ->where('is_active', true)
+            ->when($classId, fn ($q) => $q->where('class_id', $classId))
             ->select('id', 'name_en', 'roll_number', 'class_id')
             ->with('class:id,class_level,section_name')
             ->orderBy('roll_number')
@@ -156,6 +202,7 @@ class ExamController extends Controller
                 'id' => $s->id,
                 'name_en' => $s->name_en,
                 'roll_number' => $s->roll_number,
+                'class_id' => $s->class_id,
                 'class_level' => $s->class?->class_level,
                 'section' => $s->class?->section_name,
             ])
@@ -164,6 +211,7 @@ class ExamController extends Controller
 
         $existingMarks = Mark::query()
             ->where('exam_id', $exam->id)
+            ->when($classId, fn ($q) => $q->whereHas('student', fn ($sq) => $sq->where('class_id', $classId)))
             ->get()
             ->keyBy(fn (Mark $m) => $m->student_id.'-'.$m->subject_id)
             ->map(fn (Mark $m) => [
@@ -174,6 +222,8 @@ class ExamController extends Controller
                 'remarks' => $m->remarks,
             ]);
 
+        $userRole = $request->user()?->role?->value ?? 'admin';
+
         return Inertia::render('Admin/Exams/Marks', [
             'exam' => [
                 'id' => $exam->id,
@@ -182,22 +232,26 @@ class ExamController extends Controller
                 'institution_name' => $exam->institution?->name_en,
                 'session_name' => $exam->session?->session_name,
             ],
+            'classes' => $classes,
+            'selectedClassId' => $classId,
             'subjects' => $subjects,
             'students' => $students,
             'marks' => $existingMarks,
-            'sidebar' => app(DashboardController::class)->adminSidebar(),
+            'marksRoutePrefix' => $userRole === 'teacher' ? '/teacher/exams' : '/admin/exams',
+            'sidebar' => app(DashboardController::class)->fullSidebar($userRole),
         ]);
     }
 
     public function updateMarks(Request $request, Exam $exam): RedirectResponse
     {
         $validated = $request->validate([
+            'class_id' => ['nullable', 'integer'],
             'marks' => ['required', 'array'],
             'marks.*.student_id' => ['required', 'exists:students,id'],
             'marks.*.subject_id' => ['required', 'exists:subjects,id'],
-            'marks.*.written_marks' => ['nullable', 'numeric', 'min:0'],
-            'marks.*.mcq_marks' => ['nullable', 'numeric', 'min:0'],
-            'marks.*.practical_marks' => ['nullable', 'numeric', 'min:0'],
+            'marks.*.written_marks' => ['nullable', 'numeric', 'min:0', 'max:200'],
+            'marks.*.mcq_marks' => ['nullable', 'numeric', 'min:0', 'max:200'],
+            'marks.*.practical_marks' => ['nullable', 'numeric', 'min:0', 'max:200'],
             'marks.*.is_absent' => ['boolean'],
             'marks.*.remarks' => ['nullable', 'string', 'max:500'],
         ]);
@@ -207,7 +261,24 @@ class ExamController extends Controller
             ->get()
             ->keyBy('id');
 
+        $savedCount = 0;
+
         foreach ($validated['marks'] as $entry) {
+            $hasAnyInput = ($entry['written_marks'] ?? null) !== null
+                || ($entry['mcq_marks'] ?? null) !== null
+                || ($entry['practical_marks'] ?? null) !== null
+                || (bool) ($entry['is_absent'] ?? false);
+
+            $existingMark = Mark::query()->where([
+                'exam_id' => $exam->id,
+                'subject_id' => $entry['subject_id'],
+                'student_id' => $entry['student_id'],
+            ])->first();
+
+            if (! $hasAnyInput && ! $existingMark) {
+                continue;
+            }
+
             $written = (float) ($entry['written_marks'] ?? 0);
             $mcq = (float) ($entry['mcq_marks'] ?? 0);
             $practical = (float) ($entry['practical_marks'] ?? 0);
@@ -218,15 +289,27 @@ class ExamController extends Controller
             $fullMarks = (float) ($subject?->full_marks ?: 100);
             $passMarks = (float) ($subject?->pass_marks ?: 33);
 
-            $grade = $isAbsent
-                ? ['grade' => null, 'point' => null]
-                : GradeScale::calculate($total, $fullMarks, $passMarks);
+            if (! $isAbsent && $total > $fullMarks) {
+                return back()->withErrors([
+                    'marks' => "Marks for {$subject?->name_en} ({$total}) cannot exceed full marks ({$fullMarks}).",
+                ]);
+            }
 
-            $mark = Mark::query()->where([
-                'exam_id' => $exam->id,
-                'subject_id' => $entry['subject_id'],
-                'student_id' => $entry['student_id'],
-            ])->first() ?? new Mark;
+            $componentFailed = ! $isAbsent && $subject && (
+                ($subject->written_pass_marks !== null && $written < (float) $subject->written_pass_marks) ||
+                ($subject->mcq_pass_marks !== null && $mcq < (float) $subject->mcq_pass_marks) ||
+                ($subject->practical_pass_marks !== null && $practical < (float) $subject->practical_pass_marks)
+            );
+
+            if ($isAbsent) {
+                $grade = ['grade' => null, 'point' => null];
+            } elseif ($componentFailed) {
+                $grade = ['grade' => 'F', 'point' => 0.00];
+            } else {
+                $grade = GradeScale::calculate($total, $fullMarks, $passMarks);
+            }
+
+            $mark = $existingMark ?? new Mark;
 
             $mark->forceFill([
                 'exam_id' => $exam->id,
@@ -241,9 +324,28 @@ class ExamController extends Controller
                 'is_absent' => $isAbsent,
                 'remarks' => $entry['remarks'] ?? null,
             ])->save();
+
+            $savedCount++;
         }
 
-        return to_route('admin.exams.marks', ['exam' => $exam->id])
-            ->with('flash.message', 'Marks updated successfully.');
+        \App\Models\ActivityLog::record(
+            $request->user(),
+            'updated exam marks',
+            "{$exam->name_en} ({$savedCount} entries)",
+            Exam::class,
+            $exam->id
+        );
+
+        $redirectRoute = $request->user()?->role?->value === 'teacher'
+            ? 'teacher.exams.marks'
+            : 'admin.exams.marks';
+
+        $params = ['exam' => $exam->id];
+        if (! empty($validated['class_id'])) {
+            $params['class_id'] = $validated['class_id'];
+        }
+
+        return to_route($redirectRoute, $params)
+            ->with('flash.message', "Marks updated successfully ({$savedCount} record(s)).");
     }
 }

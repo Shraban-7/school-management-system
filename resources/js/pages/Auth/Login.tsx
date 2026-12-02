@@ -85,15 +85,16 @@ export default function Login() {
             <Head title={t('nav.login')} />
 
             {/* Top navigation bar */}
-            <header className="flex items-center justify-between border-b border-slate-200/60 bg-white/70 px-6 py-4 backdrop-blur-md dark:border-slate-800/60 dark:bg-slate-900/70">
-                <div className="flex items-center gap-3">
+            <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/60 bg-white/70 px-4 py-3 backdrop-blur-md sm:px-6 sm:py-4 dark:border-slate-800/60 dark:bg-slate-900/70">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
                     <AppLogo
                         src={school.logo_url}
                         name={schoolName}
                         size="md"
+                        className="shrink-0"
                     />
-                    <div>
-                        <span className="block text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                    <div className="min-w-0">
+                        <span className="block truncate text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100">
                             {schoolName}
                         </span>
                         {school.eiin_number && (
@@ -104,18 +105,18 @@ export default function Login() {
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                     <LanguageSwitcher variant="dashboard" />
                     <ThemeToggle />
                 </div>
             </header>
 
             {/* Main Login Card Area */}
-            <main className="flex flex-1 items-center justify-center px-4 py-12 sm:px-6 lg:px-8">
-                <div className="w-full max-w-md space-y-6">
+            <main className="flex flex-1 items-center justify-center px-3 py-8 sm:px-6 sm:py-12 lg:px-8">
+                <div className="w-full max-w-md space-y-5 sm:space-y-6">
                     {/* Branding Card Header */}
                     <div className="text-center">
-                        <div className="mb-4 inline-flex items-center justify-center">
+                        <div className="mb-3 inline-flex items-center justify-center sm:mb-4">
                             <AppLogo
                                 src={school.logo_url}
                                 name={schoolName}
@@ -133,7 +134,7 @@ export default function Login() {
                     </div>
 
                     {/* Card container */}
-                    <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-xl shadow-slate-200/50 dark:border-slate-800 dark:bg-slate-900 dark:shadow-black/40">
+                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xl shadow-slate-200/50 sm:p-7 dark:border-slate-800 dark:bg-slate-900 dark:shadow-black/40">
                         {/* Flash messages */}
                         {flash.message && (
                             <div className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">

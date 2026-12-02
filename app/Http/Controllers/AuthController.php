@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\BangladeshPhone;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -29,7 +32,8 @@ class AuthController extends Controller
         $phone = (string) ($credentials['phone'] ?? $request->input('phone', ''));
         $password = (string) ($credentials['password'] ?? $request->input('password', ''));
 
-        $throttleKey = $this->throttleKey($request, $phone);
+        $canonicalPhone = BangladeshPhone::normalize($phone) ?? $phone;
+        $throttleKey = $this->throttleKey($request, $canonicalPhone);
 
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             $seconds = RateLimiter::availableIn($throttleKey);
@@ -42,10 +46,10 @@ class AuthController extends Controller
             ]);
         }
 
-        if (! Auth::attempt(
-            ['phone' => $phone, 'password' => $password],
-            $request->boolean('remember')
-        )) {
+        $variants = BangladeshPhone::variants($phone);
+        $user = User::query()->whereIn('phone', $variants)->first();
+
+        if (! $user || ! Hash::check($password, $user->password)) {
             RateLimiter::hit($throttleKey, 60);
 
             throw ValidationException::withMessages([
@@ -53,18 +57,15 @@ class AuthController extends Controller
             ]);
         }
 
-        $user = $request->user();
-
-        if ($user === null || ! $user->is_active) {
-            Auth::logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
+        if (! $user->is_active) {
+            RateLimiter::hit($throttleKey, 60);
 
             throw ValidationException::withMessages([
                 'phone' => 'Your account is not active. Please contact the administrator.',
             ]);
         }
 
+        Auth::login($user, $request->boolean('remember'));
         RateLimiter::clear($throttleKey);
         $request->session()->regenerate();
 

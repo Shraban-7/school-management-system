@@ -2,31 +2,28 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Attributes\Guarded;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
-#[Guarded(['*'])]
 class Institution extends Model
 {
+    protected $guarded = ['*'];
+
     private const CACHE_KEY = 'institution.current';
 
     private static ?self $currentInstance = null;
 
-    protected function casts(): array
-    {
-        return [
-            'eiin_number' => 'integer',
-            'mpo_status' => 'boolean',
-            'established_year' => 'integer',
-            'nav_menu' => 'array',
-            'home_ctas' => 'array',
-            'home_sections' => 'array',
-            'facility_items' => 'array',
-        ];
-    }
+    protected $casts = [
+        'eiin_number' => 'integer',
+        'mpo_status' => 'boolean',
+        'established_year' => 'integer',
+        'nav_menu' => 'array',
+        'home_ctas' => 'array',
+        'home_sections' => 'array',
+        'facility_items' => 'array',
+    ];
 
     public function classesAndSections(): HasMany
     {
@@ -64,14 +61,28 @@ class Institution extends Model
 
     public function logoUrl(): ?string
     {
-        return $this->logo_path ? asset('storage/'.$this->logo_path) : null;
+        if (! $this->logo_path) {
+            return null;
+        }
+
+        if (str_starts_with($this->logo_path, 'http://') || str_starts_with($this->logo_path, 'https://') || str_starts_with($this->logo_path, '/')) {
+            return $this->logo_path;
+        }
+
+        return '/storage/'.ltrim($this->logo_path, '/');
     }
 
     public function headmasterPhotoUrl(): ?string
     {
-        return $this->headmaster_photo_path
-            ? asset('storage/'.$this->headmaster_photo_path)
-            : null;
+        if (! $this->headmaster_photo_path) {
+            return null;
+        }
+
+        if (str_starts_with($this->headmaster_photo_path, 'http://') || str_starts_with($this->headmaster_photo_path, 'https://') || str_starts_with($this->headmaster_photo_path, '/')) {
+            return $this->headmaster_photo_path;
+        }
+
+        return '/storage/'.ltrim($this->headmaster_photo_path, '/');
     }
 
     /**
@@ -225,6 +236,9 @@ class Institution extends Model
             'email' => $this->email,
             'website' => $this->website,
             'established_year' => $this->established_year,
+            'headmaster_name_en' => $this->headmaster_name_en,
+            'headmaster_name_bn' => $this->headmaster_name_bn,
+            'headmaster_photo_url' => $this->headmasterPhotoUrl(),
             'logo_url' => $this->logoUrl(),
         ];
     }

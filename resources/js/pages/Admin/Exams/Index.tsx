@@ -28,10 +28,11 @@ interface Props {
         last_page: number;
         current_page: number;
     };
+    isTeacherPortal?: boolean;
     sidebar: SidebarConfig;
 }
 
-export default function Index({ exams, sidebar }: Props) {
+export default function Index({ exams, isTeacherPortal = false, sidebar }: Props) {
     const { t, bi, isBangla, formatNumber } = useI18n();
     const sidebarStack = useSidebarStack();
     useEffect(() => {
@@ -187,7 +188,7 @@ export default function Index({ exams, sidebar }: Props) {
                     <div className="flex flex-col gap-3 border-b border-slate-200/80 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
                         <div className="flex flex-1 flex-wrap items-center gap-3">
                             {/* Search box */}
-                            <label className="relative flex min-w-[200px] flex-1 items-center sm:max-w-xs">
+                            <label className="relative flex w-full min-w-0 flex-1 items-center sm:min-w-[200px] sm:max-w-xs">
                                 <AppIcon
                                     name="search"
                                     className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400 dark:text-slate-500"
@@ -378,7 +379,7 @@ export default function Index({ exams, sidebar }: Props) {
                                             <div className="inline-flex items-center gap-1.5">
                                                 {/* Enter Marks Button */}
                                                 <Link
-                                                    href={`/admin/exams/${exam.id}/marks`}
+                                                    href={`${isTeacherPortal ? '/teacher/exams' : '/admin/exams'}/${exam.id}/marks`}
                                                     className="inline-flex items-center gap-1.5 rounded-lg bg-accent-50 px-2.5 py-1.5 text-xs font-semibold text-accent-700 transition hover:bg-accent-100 focus:outline-none dark:bg-accent-950/60 dark:text-accent-300 dark:hover:bg-accent-900/60"
                                                     title={t('exams.marks_entry', undefined, 'Enter student marks')}
                                                 >
@@ -386,26 +387,43 @@ export default function Index({ exams, sidebar }: Props) {
                                                     <span>{t('exams.marks_entry', undefined, 'Marks')}</span>
                                                 </Link>
 
-                                                {/* Edit Button */}
-                                                <Link
-                                                    href={`/admin/exams/${exam.id}/edit`}
-                                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-                                                    aria-label={t('common.edit', undefined, 'Edit exam')}
-                                                    title={t('common.edit', undefined, 'Edit exam')}
-                                                >
-                                                    <AppIcon name="pencil" className="h-4 w-4" />
-                                                </Link>
-
-                                                {/* Delete Button */}
-                                                <button
-                                                    type="button"
-                                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus:outline-none dark:text-slate-500 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
-                                                    aria-label={t('common.delete', undefined, 'Delete exam')}
-                                                    title={t('common.delete', undefined, 'Delete exam')}
-                                                    onClick={() => destroy(exam.id, exam.name_en)}
-                                                >
-                                                    <AppIcon name="trash" className="h-4 w-4" />
-                                                </button>
+                                                {!isTeacherPortal && (
+                                                    <>
+                                                        <Link
+                                                            href={`/admin/exams/schedules?exam_id=${exam.id}`}
+                                                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                                                            title="Exam Schedule & Seat Plan"
+                                                        >
+                                                            <AppIcon name="calendar" className="h-3.5 w-3.5" />
+                                                            <span>Schedule</span>
+                                                        </Link>
+                                                        <Link
+                                                            href={`/admin/admit-cards?exam_id=${exam.id}`}
+                                                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                                                            title="Admit Cards"
+                                                        >
+                                                            <AppIcon name="graduation-cap" className="h-3.5 w-3.5" />
+                                                            <span>Admit</span>
+                                                        </Link>
+                                                        <Link
+                                                            href={`/admin/exams/${exam.id}/edit`}
+                                                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                                                            aria-label={t('common.edit', undefined, 'Edit exam')}
+                                                            title={t('common.edit', undefined, 'Edit exam')}
+                                                        >
+                                                            <AppIcon name="pencil" className="h-4 w-4" />
+                                                        </Link>
+                                                        <button
+                                                            type="button"
+                                                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus:outline-none dark:text-slate-500 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                                                            aria-label={t('common.delete', undefined, 'Delete exam')}
+                                                            title={t('common.delete', undefined, 'Delete exam')}
+                                                            onClick={() => destroy(exam.id, exam.name_en)}
+                                                        >
+                                                            <AppIcon name="trash" className="h-4 w-4" />
+                                                        </button>
+                                                    </>
+                                                )}
                                             </div>
                                         </td>
                                     </tr>
@@ -458,7 +476,7 @@ export default function Index({ exams, sidebar }: Props) {
 
                     {/* Pagination */}
                     {exams.last_page > 1 && (
-                        <div className="flex items-center justify-between border-t border-slate-200/80 px-4 py-3 sm:px-6 dark:border-slate-800">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 px-4 py-3 sm:px-6 dark:border-slate-800">
                             <span className="text-xs text-slate-500 dark:text-slate-400">
                                 {isBangla ? (
                                     <>পৃষ্ঠা <strong className="text-slate-900 dark:text-slate-100">{formatNumber(exams.current_page)}</strong> / <strong className="text-slate-900 dark:text-slate-100">{formatNumber(exams.last_page)}</strong></>

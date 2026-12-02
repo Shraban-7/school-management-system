@@ -6,9 +6,14 @@ import type { SidebarItem, SidebarGroup as SidebarGroupType } from '@/types/side
 interface SidebarGroupProps {
     groups: SidebarGroupType[];
     collapsed?: boolean;
+    onNavigate?: () => void;
 }
 
-export default function SidebarGroup({ groups, collapsed = false }: SidebarGroupProps) {
+export default function SidebarGroup({
+    groups,
+    collapsed = false,
+    onNavigate,
+}: SidebarGroupProps) {
     const page = usePage();
     const currentUrl = page.url;
 
@@ -25,7 +30,7 @@ export default function SidebarGroup({ groups, collapsed = false }: SidebarGroup
 
     function linkClass(active: boolean): string {
         return [
-            'group flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+            'group flex items-center gap-3 rounded-md px-3 py-2.5 lg:py-2 text-sm font-medium transition-colors',
             active
                 ? 'bg-accent-600 text-white shadow-sm'
                 : 'text-slate-300 hover:bg-white/5 hover:text-white',
@@ -47,6 +52,7 @@ export default function SidebarGroup({ groups, collapsed = false }: SidebarGroup
                             <Link
                                 key={`${gi}-${i}-${item.href}`}
                                 href={item.href}
+                                onClick={onNavigate}
                                 className={`${linkClass(active)} ${collapsed ? 'justify-center px-2' : ''}`}
                                 title={collapsed ? item.label : undefined}
                                 aria-current={active ? 'page' : undefined}

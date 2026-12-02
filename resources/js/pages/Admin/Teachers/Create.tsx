@@ -40,15 +40,36 @@ export default function TeachersCreate({ sidebar, genders, designations }: Props
         is_active: false,
     });
 
+    const [photoFile, setPhotoFile] = useState<File | null>(null);
+    const [photoPreview, setPhotoPreview] = useState<string | null>(null);
     const [errors, setErrors] = useState<Record<string, string>>({});
+
+    function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
+        const file = e.target.files?.[0] ?? null;
+        setPhotoFile(file);
+        if (file) {
+            setPhotoPreview(URL.createObjectURL(file));
+        } else {
+            setPhotoPreview(null);
+        }
+    }
 
     function submit(e: React.FormEvent) {
         e.preventDefault();
-        router.post('/admin/teachers', form, {
-            onError: (err) => {
-                setErrors(err);
+        router.post(
+            '/admin/teachers',
+            {
+                ...form,
+                photo: photoFile,
+                is_active: form.is_active ? 1 : 0,
             },
-        });
+            {
+                forceFormData: true,
+                onError: (err) => {
+                    setErrors(err);
+                },
+            },
+        );
     }
 
     return (
@@ -84,6 +105,56 @@ export default function TeachersCreate({ sidebar, genders, designations }: Props
                         <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-slate-100">
                             Personal information
                         </h2>
+
+                        {/* Optional Teacher Photo */}
+                        <div className="mb-6 flex flex-col gap-4 rounded-lg border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-950/50">
+                            <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700 dark:bg-slate-900">
+                                {photoPreview ? (
+                                    <img
+                                        src={photoPreview}
+                                        alt="Teacher photo preview"
+                                        className="h-full w-full object-cover"
+                                    />
+                                ) : (
+                                    <span className="text-xs font-medium text-slate-400">No Photo</span>
+                                )}
+                            </div>
+                            <div className="flex-1 space-y-1.5">
+                                <label
+                                    htmlFor="teacher_photo"
+                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                                >
+                                    Teacher Photo <span className="text-xs font-normal text-slate-400">(Optional)</span>
+                                </label>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                    Used on Teacher List and Teacher Profile. JPG, PNG, or WebP up to 2MB.
+                                </p>
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                    <input
+                                        id="teacher_photo"
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={handlePhotoChange}
+                                        className="block w-full max-w-xs text-xs text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-accent-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-accent-700 hover:file:bg-accent-100 dark:text-slate-300 dark:file:bg-accent-950/50 dark:file:text-accent-300"
+                                    />
+                                    {photoPreview && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setPhotoFile(null);
+                                                setPhotoPreview(null);
+                                            }}
+                                            className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:border-slate-700 dark:hover:bg-rose-950/30"
+                                        >
+                                            Clear
+                                        </button>
+                                    )}
+                                </div>
+                                {errors.photo && (
+                                    <p className="text-xs text-rose-500">{errors.photo}</p>
+                                )}
+                            </div>
+                        </div>
 
                         <div className="grid gap-6 sm:grid-cols-2">
                             <div>

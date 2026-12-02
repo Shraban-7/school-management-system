@@ -46,6 +46,7 @@ class AttendanceController extends Controller
                     'students.class_id',
                 ])
                 ->where('students.class_id', $classId)
+                ->where('students.is_active', true)
                 ->leftJoin('attendance_records', function ($join) use ($date) {
                     $join->on('students.id', '=', 'attendance_records.student_id')
                         ->whereDate('attendance_records.date', '=', $date);
@@ -81,14 +82,25 @@ class AttendanceController extends Controller
             'late_threshold' => '09:15:00',
         ]);
 
+        $userRole = $request->user()?->role?->value ?? 'admin';
+        $isOffDay = false;
+        try {
+            $isOffDay = \App\Models\SchoolHoliday::isOffDay(\Carbon\Carbon::parse($date));
+        } catch (\Throwable) {
+        }
+
         return Inertia::render('Admin/Attendance/Index', [
             'date' => $date,
             'class_id' => $classId ? (int) $classId : null,
             'classes' => $classes,
             'attendance' => $records,
+            'isOffDay' => $isOffDay,
+            'isTeacherPortal' => $userRole === 'teacher',
             'zkteco' => [
                 'id' => $zkteco->id,
                 'name' => $zkteco->name,
+                'serial_number' => $zkteco->serial_number,
+                'has_adms_secret' => filled($zkteco->adms_secret),
                 'ip_address' => $zkteco->ip_address,
                 'port' => $zkteco->port,
                 'comm_key' => $zkteco->comm_key,
@@ -101,7 +113,7 @@ class AttendanceController extends Controller
                 'last_sync_message' => $zkteco->last_sync_message,
             ],
             'zkteco_test_result' => session('zkteco_test_result'),
-            'sidebar' => app(DashboardController::class)->adminSidebar(),
+            'sidebar' => app(DashboardController::class)->fullSidebar($userRole),
         ]);
     }
 
@@ -132,6 +144,8 @@ class AttendanceController extends Controller
             'zkteco' => [
                 'id' => $device->id,
                 'name' => $device->name,
+                'serial_number' => $device->serial_number,
+                'has_adms_secret' => filled($device->adms_secret),
                 'ip_address' => $device->ip_address,
                 'port' => $device->port,
                 'comm_key' => $device->comm_key,
@@ -156,7 +170,7 @@ class AttendanceController extends Controller
             'class_id' => ['required', 'exists:classes_and_sections,id'],
             'records' => ['required', 'array'],
             'records.*.student_id' => ['required', 'exists:students,id'],
-            'records.*.status' => ['required', 'in:present,absent,late'],
+            'records.*.status' => ['required', 'in:present,absent,late,leave'],
             'records.*.remarks' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -184,9 +198,20 @@ class AttendanceController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'ip_address' => ['required', 'string', 'max:50'],
+            'ip_address' => [
+                'required',
+                'ip',
+                'max:50',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! ZktecoService::isSafeDeviceIp((string) $value)) {
+                        $fail('The device IP address must be a valid school LAN or reachable device IP (loopback and link-local addresses are blocked).');
+                    }
+                },
+            ],
             'port' => ['required', 'integer', 'min:1', 'max:65535'],
             'comm_key' => ['nullable', 'integer', 'min:0'],
+            'serial_number' => ['nullable', 'string', 'max:100'],
+            'adms_secret' => ['nullable', 'string', 'max:120'],
             'is_enabled' => ['required', 'boolean'],
             'protocol' => ['required', 'in:udp,tcp'],
             'mapping_field' => ['required', 'in:roll_number,id,biometric_id'],
@@ -194,7 +219,7 @@ class AttendanceController extends Controller
         ]);
 
         $device = ZktecoDevice::first() ?? new ZktecoDevice;
-        $device->forceFill([
+        $attributes = [
             'name' => $validated['name'],
             'ip_address' => $validated['ip_address'],
             'port' => $validated['port'],
@@ -203,7 +228,16 @@ class AttendanceController extends Controller
             'protocol' => $validated['protocol'],
             'mapping_field' => $validated['mapping_field'],
             'late_threshold' => strlen($validated['late_threshold']) === 5 ? $validated['late_threshold'].':00' : $validated['late_threshold'],
-        ])->save();
+        ];
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn('zkteco_devices', 'serial_number')) {
+            $attributes['serial_number'] = $validated['serial_number'] ?? $device->serial_number;
+        }
+        if (\Illuminate\Support\Facades\Schema::hasColumn('zkteco_devices', 'adms_secret') && filled($validated['adms_secret'] ?? null)) {
+            $attributes['adms_secret'] = $validated['adms_secret'];
+        }
+
+        $device->forceFill($attributes)->save();
 
         return redirect()->back()->with('flash.message', 'ZKTeco device configuration updated.');
     }
@@ -211,7 +245,15 @@ class AttendanceController extends Controller
     public function testZktecoConnection(Request $request, ZktecoService $zktecoService)
     {
         $validated = $request->validate([
-            'ip_address' => ['required', 'string'],
+            'ip_address' => [
+                'required',
+                'ip',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (! ZktecoService::isSafeDeviceIp((string) $value)) {
+                        $fail('Unsafe device IP address.');
+                    }
+                },
+            ],
             'port' => ['required', 'integer', 'min:1', 'max:65535'],
             'protocol' => ['nullable', 'in:udp,tcp'],
         ]);
@@ -304,6 +346,31 @@ class AttendanceController extends Controller
 
     public function admsWebhook(Request $request, ZktecoService $zktecoService): HttpResponse
     {
+        $sn = trim((string) $request->query('SN', ''));
+        $providedSecret = (string) ($request->header('X-ADMS-Secret') ?: $request->query('token', ''));
+
+        $deviceQuery = ZktecoDevice::query()->where('is_enabled', true);
+        if ($sn !== '' && \Illuminate\Support\Facades\Schema::hasColumn('zkteco_devices', 'serial_number')) {
+            $device = (clone $deviceQuery)->where('serial_number', $sn)->first()
+                ?? (clone $deviceQuery)->whereNull('serial_number')->first();
+        } else {
+            $device = $deviceQuery->first();
+        }
+
+        if (! $device) {
+            return response("Unauthorized: no matching enabled terminal\n", 403)->header('Content-Type', 'text/plain');
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn('zkteco_devices', 'serial_number') && filled($device->serial_number) && $device->serial_number !== $sn) {
+            return response("Unauthorized: invalid device SN\n", 403)->header('Content-Type', 'text/plain');
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn('zkteco_devices', 'adms_secret') && filled($device->adms_secret)) {
+            if (! hash_equals((string) $device->adms_secret, $providedSecret)) {
+                return response("Unauthorized: invalid ADMS secret\n", 403)->header('Content-Type', 'text/plain');
+            }
+        }
+
         if ($request->isMethod('get')) {
             return response("OK\n", 200)->header('Content-Type', 'text/plain');
         }
@@ -313,13 +380,17 @@ class AttendanceController extends Controller
         if ($content) {
             $punches = $zktecoService->parseAttendanceLogContent($content);
             if (! empty($punches)) {
-                $device = ZktecoDevice::first();
-                $mappingField = $device?->mapping_field ?? 'roll_number';
-                $lateThreshold = $device?->late_threshold ?? '09:15:00';
-                $today = today()->toDateString();
+                $mappingField = $device->mapping_field ?? 'roll_number';
+                $lateThreshold = $device->late_threshold ?? '09:15:00';
 
-                $result = $zktecoService->processPunches($punches, $today, null, $mappingField, $lateThreshold, null);
+                $result = $zktecoService->processPunchesGroupedByDate($punches, $mappingField, $lateThreshold, null);
                 $count = $result['records_updated'];
+
+                $device->forceFill([
+                    'last_sync_at' => now(),
+                    'last_sync_status' => 'success',
+                    'last_sync_message' => "ADMS push recorded {$count} attendance entries.",
+                ])->save();
             }
         }
 

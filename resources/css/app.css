@@ -7,7 +7,7 @@
 
 @theme inline {
     --font-sans:
-        Instrument Sans, ui-sans-serif, system-ui, sans-serif,
+        'Instrument Sans', 'Hind Siliguri', ui-sans-serif, system-ui, sans-serif,
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
 
@@ -22,6 +22,30 @@
     --color-accent-800: oklch(0.34 0.162 280);
     --color-accent-900: oklch(0.26 0.118 280);
     --color-accent-950: oklch(0.18 0.082 280);
+}
+
+html,
+body {
+    max-width: 100%;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* One-line UI text:
+   - button/link-button labels never wrap to a second line;
+   - table cells never wrap — wide tables scroll horizontally
+     inside their existing overflow-x-auto wrappers. */
+@layer base {
+    button,
+    [role='button'],
+    a.inline-flex {
+        white-space: nowrap;
+    }
+
+    table th,
+    table td {
+        white-space: nowrap;
+    }
 }
 
 /* Rich text content (TipTap editor + public pages) */
@@ -87,4 +111,38 @@
 
 .rich-text strong {
     font-weight: 700;
+}
+
+/* Official examination & print layouts (Admit cards, Question papers, Money receipts, ID cards, Certificates) */
+@media print {
+    @page {
+        size: A4;
+        margin: 10mm;
+    }
+
+    body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .no-print {
+        display: none !important;
+    }
+
+    .print-page-break {
+        page-break-after: always;
+        break-after: page;
+    }
+
+    .print-avoid-break {
+        page-break-inside: avoid;
+        break-inside: avoid;
+    }
+
+    .print-two-column {
+        column-count: 2;
+        column-gap: 1.5rem;
+    }
 }

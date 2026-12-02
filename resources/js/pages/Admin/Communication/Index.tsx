@@ -420,7 +420,7 @@ export default function CommunicationIndex({
                                     {/* Channel selection */}
                                     <div className="mt-4">
                                         <label className={labelClass}>{t('communication.transmission_channel')}</label>
-                                        <div className="mt-2 grid grid-cols-3 gap-3">
+                                        <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">
                                             <button
                                                 type="button"
                                                 onClick={() => setChannel('sms')}
@@ -950,7 +950,7 @@ export default function CommunicationIndex({
                         <div className="grid gap-6 lg:grid-cols-2">
                             {/* SMS Gateway Settings */}
                             <section className={sectionClass}>
-                                <div className="flex items-center justify-between">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex items-center gap-2">
                                         <AppIcon name="phone" className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
                                         <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -1024,7 +1024,7 @@ export default function CommunicationIndex({
 
                             {/* Email / SMTP Settings */}
                             <section className={sectionClass}>
-                                <div className="flex items-center justify-between">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex items-center gap-2">
                                         <AppIcon name="mail" className="h-5 w-5 text-sky-600 dark:text-sky-400" />
                                         <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -1046,7 +1046,7 @@ export default function CommunicationIndex({
                                 </p>
 
                                 <div className="mt-5 space-y-4">
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                         <div>
                                             <label className={labelClass}>{t('communication.mailer_transport')}</label>
                                             <select
@@ -1073,7 +1073,7 @@ export default function CommunicationIndex({
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                         <div>
                                             <label className={labelClass}>{t('communication.smtp_port')}</label>
                                             <input
@@ -1098,7 +1098,7 @@ export default function CommunicationIndex({
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                         <div>
                                             <label className={labelClass}>{t('communication.username')}</label>
                                             <input
@@ -1122,7 +1122,7 @@ export default function CommunicationIndex({
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                         <div>
                                             <label className={labelClass}>{t('communication.from_email')}</label>
                                             <input
@@ -1272,22 +1272,22 @@ export default function CommunicationIndex({
 
                 {/* MODAL: FULL BRANDED EMAIL PREVIEW */}
                 {showEmailPreview && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-                        <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-slate-900">
-                            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-800">
-                                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-2 backdrop-blur-sm sm:p-4">
+                        <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-slate-900">
+                            <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 sm:px-6 sm:py-4 dark:border-slate-800">
+                                <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
                                     {t('communication.preview_modal_title')}
                                 </h3>
                                 <button
                                     type="button"
                                     onClick={() => setShowEmailPreview(false)}
-                                    className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+                                    className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
                                 >
                                     <AppIcon name="close" className="h-5 w-5" />
                                 </button>
                             </div>
 
-                            <div className="overflow-y-auto p-6 bg-slate-50 dark:bg-slate-950">
+                            <div className="overflow-y-auto bg-slate-50 p-3.5 sm:p-6 dark:bg-slate-950">
                                 <div className="rounded-xl border border-slate-200 bg-white shadow-md dark:border-slate-800 dark:bg-slate-900">
                                     {/* Header */}
                                     <div className="border-b-2 border-indigo-600 p-6 text-center">

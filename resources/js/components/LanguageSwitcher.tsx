@@ -20,7 +20,7 @@ export default function LanguageSwitcher({ variant = 'public' }: LanguageSwitche
         >
             <button
                 type="button"
-                className={`px-2.5 py-1.5 transition ${
+                className={`px-2 py-1 sm:px-2.5 sm:py-1.5 transition ${
                     locale === 'en'
                         ? isPublic
                             ? 'bg-[#1e2875] text-[#f7f3e8]'
@@ -36,7 +36,7 @@ export default function LanguageSwitcher({ variant = 'public' }: LanguageSwitche
             </button>
             <button
                 type="button"
-                className={`px-2.5 py-1.5 transition ${
+                className={`px-2 py-1 sm:px-2.5 sm:py-1.5 transition ${
                     locale === 'bn'
                         ? isPublic
                             ? 'bg-[#1e2875] text-[#f7f3e8]'

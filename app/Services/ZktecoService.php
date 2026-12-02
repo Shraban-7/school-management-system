@@ -46,10 +46,69 @@ class ZktecoService
     }
 
     /**
+     * Reject unsafe non-device IPs (loopback, cloud metadata link-local, wildcard, multicast) while permitting school LAN RFC1918 IPs.
+     */
+    public static function isSafeDeviceIp(string $ip): bool
+    {
+        if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+            return false;
+        }
+
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+            $long = ip2long($ip);
+            if ($long === false) {
+                return false;
+            }
+
+            $blockedCidrs = [
+                ['0.0.0.0', 8],       // "This" network
+                ['127.0.0.0', 8],     // Loopback
+                ['169.254.0.0', 16],  // Link-local & cloud metadata (169.254.169.254)
+                ['224.0.0.0', 4],     // Multicast & reserved
+                ['240.0.0.0', 4],
+            ];
+
+            foreach ($blockedCidrs as [$subnet, $bits]) {
+                $subnetLong = ip2long($subnet);
+                $mask = -1 << (32 - $bits);
+                if (($long & $mask) === ($subnetLong & $mask)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // IPv6: block ::1 loopback, :: unspecified, fe80::/10 link-local, ff00::/8 multicast
+        $packed = @inet_pton($ip);
+        if ($packed === false) {
+            return false;
+        }
+
+        $hex = bin2hex($packed);
+
+        return $ip !== '::1'
+            && $ip !== '::'
+            && ! str_starts_with($hex, 'fe8')
+            && ! str_starts_with($hex, 'fe9')
+            && ! str_starts_with($hex, 'fea')
+            && ! str_starts_with($hex, 'feb')
+            && ! str_starts_with($hex, 'ff');
+    }
+
+    /**
      * Test network connection to a ZKTeco terminal.
      */
     public function testConnection(string $ip, int $port = 4370, string $protocol = 'udp', int $timeoutSeconds = 2): array
     {
+        if (! self::isSafeDeviceIp($ip)) {
+            return [
+                'success' => false,
+                'message' => 'Blocked unsafe device IP address (loopback and link-local ranges are not permitted).',
+                'latency_ms' => null,
+            ];
+        }
+
         $startTime = microtime(true);
 
         if (strtolower($protocol) === 'tcp') {
@@ -171,6 +230,14 @@ class ZktecoService
         $ip = $device->ip_address;
         $port = $device->port ?: 4370;
 
+        if (! self::isSafeDeviceIp((string) $ip)) {
+            return [
+                'success' => false,
+                'message' => 'Blocked unsafe device IP address.',
+                'punches' => [],
+            ];
+        }
+
         try {
             $socket = @socket_create(AF_INET, SOCK_DGRAM, SOL_UDP);
             if (! $socket) {
@@ -274,7 +341,8 @@ class ZktecoService
             $record = substr($buffer, $offset, $recordSize);
             $offset += $recordSize;
 
-            $pin = trim(substr($record, 0, 24));
+            $rawPin = substr($record, 0, 24);
+            $pin = trim(explode("\0", $rawPin, 2)[0]);
             $timeRaw = unpack('V', substr($record, 24, 4))[1] ?? 0;
             if ($timeRaw > 0) {
                 $second = $timeRaw % 60;
@@ -384,7 +452,7 @@ class ZktecoService
             }
         }
 
-        $query = Student::query();
+        $query = Student::query()->where('is_active', true);
         if ($classId) {
             $query->where('class_id', $classId);
         }
@@ -409,10 +477,16 @@ class ZktecoService
                     ? "ZKTeco Biometric Late ({$punchTime})"
                     : "ZKTeco Biometric ({$punchTime})";
 
-                $record = AttendanceRecord::query()
+                $existingRecord = AttendanceRecord::query()
                     ->where('student_id', $student->id)
                     ->whereDate('date', $date)
-                    ->first() ?? new AttendanceRecord;
+                    ->first();
+
+                if ($existingRecord && $existingRecord->status === 'leave') {
+                    continue;
+                }
+
+                $record = $existingRecord ?? new AttendanceRecord;
 
                 $record->forceFill([
                     'student_id' => $student->id,
@@ -438,6 +512,49 @@ class ZktecoService
             'records_updated' => $updatedCount,
             'present' => $presentCount,
             'late' => $lateCount,
+        ];
+    }
+
+    /**
+     * Process punches grouped by their actual recorded punch date (important for ADMS buffered pushes).
+     *
+     * @return array{records_updated: int, present: int, late: int, dates_processed: int}
+     */
+    public function processPunchesGroupedByDate(
+        array $punches,
+        string $mappingField = 'roll_number',
+        string $lateThreshold = '09:15:00',
+        ?int $takenBy = null
+    ): array {
+        $dates = collect($punches)
+            ->pluck('date')
+            ->filter()
+            ->unique()
+            ->values();
+
+        $totalUpdated = 0;
+        $totalPresent = 0;
+        $totalLate = 0;
+
+        foreach ($dates as $punchDate) {
+            $result = $this->processPunches(
+                $punches,
+                (string) $punchDate,
+                null,
+                $mappingField,
+                $lateThreshold,
+                $takenBy
+            );
+            $totalUpdated += $result['records_updated'];
+            $totalPresent += $result['present'];
+            $totalLate += $result['late'];
+        }
+
+        return [
+            'records_updated' => $totalUpdated,
+            'present' => $totalPresent,
+            'late' => $totalLate,
+            'dates_processed' => $dates->count(),
         ];
     }
 }

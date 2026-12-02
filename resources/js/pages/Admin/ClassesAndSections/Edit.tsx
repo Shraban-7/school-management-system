@@ -13,14 +13,18 @@ interface Props {
         class_level: string;
         group_stream: string | null;
         section_name: string;
+        shift?: string;
         room_number: string | null;
+        class_teacher_id?: number | null;
+        capacity?: number | null;
     };
     sidebar: SidebarConfig;
     versions: string[];
     groupStreams: string[];
+    teachers?: { value: number; label: string }[];
 }
 
-export default function ClassesAndSectionsEdit({ item, sidebar, versions, groupStreams }: Props) {
+export default function ClassesAndSectionsEdit({ item, sidebar, versions, groupStreams, teachers = [] }: Props) {
     const sidebarStack = useSidebarStack();
     useEffect(() => {
         sidebarStack.set(sidebar);
@@ -31,7 +35,10 @@ export default function ClassesAndSectionsEdit({ item, sidebar, versions, groupS
         class_level: item.class_level,
         group_stream: item.group_stream ?? '',
         section_name: item.section_name,
+        shift: item.shift ?? 'general',
         room_number: item.room_number ?? '',
+        class_teacher_id: item.class_teacher_id ? String(item.class_teacher_id) : '',
+        capacity: item.capacity ? String(item.capacity) : '',
     });
 
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -44,6 +51,8 @@ export default function ClassesAndSectionsEdit({ item, sidebar, versions, groupS
                 ...form,
                 group_stream: form.group_stream || null,
                 room_number: form.room_number || null,
+                class_teacher_id: form.class_teacher_id ? Number(form.class_teacher_id) : null,
+                capacity: form.capacity ? Number(form.capacity) : null,
             },
             {
                 onError: (err) => {
@@ -192,7 +201,7 @@ export default function ClassesAndSectionsEdit({ item, sidebar, versions, groupS
                                     }
                                     type="text"
                                     placeholder="e.g. A, B, C"
-                                    maxLength={5}
+                                    maxLength={30}
                                     className={`mt-1 block w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:bg-slate-950 dark:text-slate-100 ${
                                         errors.section_name
                                             ? 'border-rose-500 dark:border-rose-500'
@@ -228,6 +237,39 @@ export default function ClassesAndSectionsEdit({ item, sidebar, versions, groupS
                                         {errors.room_number}
                                     </p>
                                 )}
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                                    Shift
+                                </label>
+                                <select
+                                    value={form.shift}
+                                    onChange={(e) => setForm({ ...form, shift: e.target.value })}
+                                    className="mt-1 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                                >
+                                    <option value="general">General / Day</option>
+                                    <option value="morning">Morning Shift (প্রভাতী)</option>
+                                    <option value="day">Day Shift (দিবা)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                                    Class Teacher (শ্রেণি শিক্ষক)
+                                </label>
+                                <select
+                                    value={form.class_teacher_id}
+                                    onChange={(e) => setForm({ ...form, class_teacher_id: e.target.value })}
+                                    className="mt-1 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                                >
+                                    <option value="">Unassigned</option>
+                                    {teachers.map((t) => (
+                                        <option key={t.value} value={t.value}>
+                                            {t.label}
+                                        </option>
+                                    ))}
+                                </select>
                             </div>
                         </div>
                     </section>

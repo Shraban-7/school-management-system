@@ -71,7 +71,7 @@ class FeeService
     public function createInvoice(
         Student $student,
         FeeStructure $structure,
-        Carbon $dueDate,
+        CarbonInterface $dueDate,
         ?string $billingPeriod = null,
         ?User $issuedBy = null,
     ): FeeInvoice {
@@ -121,6 +121,7 @@ class FeeService
                 'amount' => $amount,
                 'payment_method' => $method,
                 'reference_number' => $referenceNumber,
+                'receipt_number' => $this->nextReceiptNumber($student->institution_id),
                 'paid_at' => $paidAt,
                 'remarks' => $remarks,
             ])->save();
@@ -253,7 +254,7 @@ class FeeService
     /**
      * @return array{total_collected: float, payment_count: int, by_method: array<string, float>}
      */
-    public function collectionReport(Carbon $from, Carbon $to, ?int $institutionId = null): array
+    public function collectionReport(CarbonInterface $from, CarbonInterface $to, ?int $institutionId = null): array
     {
         $payments = FeePayment::query()
             ->whereBetween('paid_at', [$from, $to])
@@ -275,11 +276,135 @@ class FeeService
     private function nextInvoiceNumber(int $institutionId): string
     {
         $year = now()->format('Y');
-        $count = FeeInvoice::query()
-            ->where('institution_id', $institutionId)
-            ->whereYear('created_at', $year)
-            ->count() + 1;
+        $prefix = "INV-{$year}-";
 
-        return sprintf('INV-%s-%04d', $year, $count);
+        $latest = FeeInvoice::query()
+            ->where('institution_id', $institutionId)
+            ->where('invoice_number', 'like', "{$prefix}%")
+            ->orderByDesc('id')
+            ->value('invoice_number');
+
+        $nextSeq = 1;
+        if (is_string($latest) && preg_match('/-(\d+)$/', $latest, $matches) === 1) {
+            $nextSeq = ((int) $matches[1]) + 1;
+        } else {
+            $nextSeq = FeeInvoice::query()
+                ->where('institution_id', $institutionId)
+                ->whereYear('created_at', $year)
+                ->count() + 1;
+        }
+
+        do {
+            $candidate = sprintf('%s%04d', $prefix, $nextSeq);
+            $nextSeq++;
+        } while (FeeInvoice::query()->where('invoice_number', $candidate)->exists());
+
+        return $candidate;
+    }
+
+    /**
+     * Issue a non-monthly or custom invoice for one student or all active students in a class.
+     *
+     * @return array{created: int}
+     */
+    public function createManualInvoices(
+        int $institutionId,
+        FeeType $feeType,
+        string $titleEn,
+        ?string $titleBn,
+        float $amount,
+        CarbonInterface $dueDate,
+        ?int $studentId = null,
+        ?int $classId = null,
+        ?string $billingPeriod = null,
+        ?User $issuedBy = null,
+    ): array {
+        $students = Student::query()
+            ->where('institution_id', $institutionId)
+            ->where('is_active', true)
+            ->when($studentId, fn ($q) => $q->whereKey($studentId))
+            ->when(! $studentId && $classId, fn ($q) => $q->where('class_id', $classId))
+            ->get();
+
+        $created = 0;
+        foreach ($students as $student) {
+            $invoice = new FeeInvoice;
+            $invoice->forceFill([
+                'institution_id' => $institutionId,
+                'student_id' => $student->id,
+                'fee_structure_id' => null,
+                'issued_by' => $issuedBy?->id,
+                'invoice_number' => $this->nextInvoiceNumber($institutionId),
+                'fee_type' => $feeType,
+                'title_en' => $titleEn,
+                'title_bn' => $titleBn ?: $titleEn,
+                'amount' => $amount,
+                'discount_amount' => 0,
+                'paid_amount' => 0,
+                'due_date' => $dueDate,
+                'billing_period' => $billingPeriod,
+                'status' => InvoiceStatus::PENDING,
+            ])->save();
+
+            $this->refreshInvoiceStatus($invoice);
+            $created++;
+        }
+
+        return ['created' => $created];
+    }
+
+    public function applyDiscountOrWaiver(
+        FeeInvoice $invoice,
+        float $discountAmount,
+        ?string $reason = null,
+        bool $waiveFull = false,
+    ): FeeInvoice {
+        $cappedDiscount = min((float) $invoice->amount, max(0.0, $discountAmount));
+
+        if ($waiveFull) {
+            $invoice->forceFill([
+                'discount_amount' => max($cappedDiscount, (float) $invoice->amount - (float) $invoice->paid_amount),
+                'waiver_reason' => $reason ?: 'Full Fee Waiver',
+                'status' => InvoiceStatus::WAIVED,
+            ])->save();
+
+            return $invoice->fresh();
+        }
+
+        $invoice->forceFill([
+            'discount_amount' => $cappedDiscount,
+            'waiver_reason' => $reason,
+            'status' => $invoice->status === InvoiceStatus::WAIVED ? InvoiceStatus::PENDING : $invoice->status,
+        ])->save();
+
+        $this->refreshInvoiceStatus($invoice);
+
+        return $invoice->fresh();
+    }
+
+    private function nextReceiptNumber(int $institutionId): string
+    {
+        $year = now()->format('Y');
+        $prefix = "RCPT-{$year}-";
+
+        $latest = FeePayment::query()
+            ->where('institution_id', $institutionId)
+            ->where('receipt_number', 'like', "{$prefix}%")
+            ->orderByDesc('id')
+            ->value('receipt_number');
+
+        $nextSeq = 1;
+        if (is_string($latest) && preg_match('/-(\d+)$/', $latest, $matches) === 1) {
+            $nextSeq = ((int) $matches[1]) + 1;
+        } else {
+            $nextSeq = FeePayment::query()->where('institution_id', $institutionId)->count() + 1;
+        }
+
+        do {
+            $candidate = sprintf('%s%05d', $prefix, $nextSeq);
+            $nextSeq++;
+        } while (FeePayment::query()->where('receipt_number', $candidate)->exists());
+
+        return $candidate;
     }
 }

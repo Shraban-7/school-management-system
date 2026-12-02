@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import AppIcon from '@/components/AppIcon';
+import { Pagination, type PaginationLink } from '@/components/Pagination';
 import { useSidebarStack } from '@/composables/useNavStack';
 import { useI18n } from '@/composables/useI18n';
 import type { SidebarConfig } from '@/types/sidebar';
@@ -23,6 +24,7 @@ interface Props {
         total: number;
         last_page: number;
         current_page: number;
+        links?: PaginationLink[];
     };
     sidebar: SidebarConfig;
 }
@@ -182,6 +184,7 @@ export default function AcademicSessionsIndex({ sessions, sidebar }: Props) {
                             </tbody>
                         </table>
                     </div>
+                    <Pagination links={sessions.links} from={sessions.from} to={sessions.to} total={sessions.total} />
                 </section>
             </div>
         </DashboardLayout>

@@ -9,6 +9,27 @@
                 "artisan",
                 "boost:mcp"
             ]
+        },
+        "servers": {
+          "awwwards": {
+            "type": "local",
+            "command": [
+              "npx",
+              "-y",
+              "awwwards-mcp"
+            ]
+          },
+          "responsively": {
+            "type": "local",
+            "command": [
+              "npx",
+              "-y",
+              "@responsively/mcp"
+            ],
+            "environment": {
+              "RESPONSIVELY_APP_PATH": "C:\\Users\\User\\AppData\\Local\\Programs\\ResponsivelyApp\\ResponsivelyApp.exe"
+            }
+          }
         }
     }
 }

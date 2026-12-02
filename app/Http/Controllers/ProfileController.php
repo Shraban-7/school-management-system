@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\BangladeshPhone;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -34,8 +36,32 @@ class ProfileController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'phone' => ['required', 'string', 'max:32', Rule::unique('users', 'phone')->ignore($user->id)],
+            'phone' => [
+                'required',
+                'string',
+                'max:32',
+                Rule::unique('users', 'phone')->ignore($user->id),
+                function (string $attribute, mixed $value, \Closure $fail) use ($user): void {
+                    $cleaned = preg_replace('/[\s\-\(\)]+/', '', trim((string) $value)) ?? '';
+                    if (! BangladeshPhone::isValid($cleaned)) {
+                        $fail('Please enter a valid Bangladesh mobile number (013-019XXXXXXXX or +8801XXXXXXXXX).');
+
+                        return;
+                    }
+
+                    $exists = User::query()
+                        ->where('id', '!=', $user->id)
+                        ->whereIn('phone', BangladeshPhone::variants($cleaned))
+                        ->exists();
+
+                    if ($exists) {
+                        $fail('The phone number has already been taken.');
+                    }
+                },
+            ],
         ]);
+
+        $validated['phone'] = preg_replace('/[\s\-\(\)]+/', '', trim((string) $validated['phone'])) ?? $validated['phone'];
 
         $user->forceFill($validated)->save();
 

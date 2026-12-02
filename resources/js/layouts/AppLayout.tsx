@@ -33,8 +33,11 @@ export default function AppLayout({
     const page = usePage();
     const props = page.props as Record<string, unknown>;
     const auth = props.auth as { user?: AuthUser | null } | undefined;
+    const school = (props.school as { name_en?: string | null; name_bn?: string | null; logo_url?: string | null } | undefined) ?? {};
     const user = auth?.user ?? null;
     const { t, bi } = useI18n();
+    const resolvedBrand = bi(school.name_en, school.name_bn) || brand;
+    const resolvedBrandLogo = school.logo_url || brandLogo;
     const stacks = useStacks();
     const [, setTick] = useState(0);
 
@@ -112,8 +115,8 @@ export default function AppLayout({
     return (
         <main className="min-h-screen bg-white text-slate-900">
             <Navbar
-                brand={brand}
-                brandLogo={brandLogo}
+                brand={resolvedBrand}
+                brandLogo={resolvedBrandLogo}
                 variant="light"
                 sticky={sticky}
                 bordered={bordered}

@@ -1,5 +1,4 @@
-<?php
-
+ <?php
 namespace Database\Seeders;
 
 use App\Enums\UserRole;
@@ -19,7 +18,7 @@ class DatabaseSeeder extends Seeder
             User::factory()->create([
                 'name' => $role->title(),
                 'email' => $role->value.'@example.com',
-                'phone' => '+8801'.str_pad((string) (100000000 + $i++), 9, '0', STR_PAD_LEFT),
+                'phone' => '017'.str_pad((string) (11000000 + $i++), 8, '0', STR_PAD_LEFT),
                 'role' => $role,
             ]);
         }
@@ -51,5 +50,17 @@ class DatabaseSeeder extends Seeder
 
         // 8. Public website content (notices, blog, activities, syllabus)
         $this->call(WebsiteContentSeeder::class);
+
+        // 9. Examination, ID Card, Fee Receipt & Document templates + teacher linkage
+        \App\Models\AdmitCardTemplate::ensureDefault();
+        \App\Models\IdCardTemplate::ensureDefault();
+        \App\Models\FeeReceiptTemplate::ensureDefault();
+        \App\Models\DocumentTemplate::ensureDefaults();
+
+        $teacherUser = User::where('role', UserRole::TEACHER)->first();
+        $firstTeacher = \App\Models\Teacher::first();
+        if ($teacherUser && $firstTeacher && ! $firstTeacher->user_id) {
+            $firstTeacher->forceFill(['user_id' => $teacherUser->id])->save();
+        }
     }
 }

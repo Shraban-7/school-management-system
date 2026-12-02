@@ -2,6 +2,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import AppIcon from '@/components/AppIcon';
+import { Pagination, type PaginationLink } from '@/components/Pagination';
 import { useSidebarStack } from '@/composables/useNavStack';
 import type { SidebarConfig } from '@/types/sidebar';
 
@@ -19,7 +20,13 @@ interface StructureRow {
 }
 
 interface Props {
-    structures: { data: StructureRow[]; total: number };
+    structures: {
+        data: StructureRow[];
+        total: number;
+        from?: number | null;
+        to?: number | null;
+        links?: PaginationLink[];
+    };
     sidebar: SidebarConfig;
 }
 
@@ -139,6 +146,7 @@ export default function Index({ structures, sidebar }: Props) {
                             </tbody>
                         </table>
                     </div>
+                    <Pagination links={structures.links} from={structures.from} to={structures.to} total={structures.total} />
                 </section>
             </div>
         </DashboardLayout>

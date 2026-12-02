@@ -1,5 +1,7 @@
 import React from 'react';
 import { Link, usePage } from '@inertiajs/react';
+import AppLogo from '@/components/AppLogo';
+import { useI18n } from '@/composables/useI18n';
 
 interface AuthLayoutProps {
     brand?: string;
@@ -20,6 +22,10 @@ export default function AuthLayout({
 }: AuthLayoutProps) {
     const page = usePage();
     const props = page.props as Record<string, unknown>;
+    const { bi } = useI18n();
+    const school = (props.school as { name_en?: string | null; name_bn?: string | null; logo_url?: string | null } | undefined) ?? {};
+    const resolvedBrand = bi(school.name_en, school.name_bn) || brand;
+    const resolvedBrandLogo = school.logo_url || brandLogo;
     const flash = (props.flash as { message?: string | null })?.message ?? null;
 
     return (
@@ -29,14 +35,12 @@ export default function AuthLayout({
                     href="/"
                     className="inline-flex items-center gap-2 font-semibold tracking-tight"
                 >
-                    {brandLogo && (
-                        <img
-                            src={brandLogo}
-                            alt={brand}
-                            className="h-8 w-8 rounded-lg object-cover"
-                        />
-                    )}
-                    <span>{brand}</span>
+                    <AppLogo
+                        src={resolvedBrandLogo || null}
+                        name={resolvedBrand}
+                        size="sm"
+                    />
+                    <span>{resolvedBrand}</span>
                 </Link>
             </header>
 
@@ -74,7 +78,7 @@ export default function AuthLayout({
             </div>
 
             <footer className="px-6 pb-6 text-center text-xs text-slate-500 sm:px-10 sm:pb-8">
-                &copy; {new Date().getFullYear()} {brand}. All rights reserved.
+                &copy; {new Date().getFullYear()} {resolvedBrand}. All rights reserved.
             </footer>
         </div>
     );

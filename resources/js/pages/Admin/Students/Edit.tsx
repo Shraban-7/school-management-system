@@ -40,6 +40,7 @@ interface Props {
         previous_school: string;
         previous_class: string;
         previous_gpa: number | null;
+        photo_url?: string | null;
         is_active: boolean;
     };
     sidebar: SidebarConfig;
@@ -102,17 +103,32 @@ export default function StudentsEdit({
         is_active: student.is_active,
     });
 
+    const [photoFile, setPhotoFile] = useState<File | null>(null);
+    const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+    const [removePhoto, setRemovePhoto] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
 
     function updateField(key: string, value: any) {
         setForm((prev) => ({ ...prev, [key]: value }));
     }
 
+    function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
+        const file = e.target.files?.[0] ?? null;
+        setPhotoFile(file);
+        if (file) {
+            setPhotoPreview(URL.createObjectURL(file));
+            setRemovePhoto(false);
+        } else {
+            setPhotoPreview(null);
+        }
+    }
+
     function submit(e: React.FormEvent) {
         e.preventDefault();
-        router.put(
+        router.post(
             `/admin/students/${student.id}`,
             {
+                _method: 'put',
                 name_en: form.name_en,
                 name_bn: form.name_bn,
                 date_of_birth: form.date_of_birth,
@@ -144,9 +160,12 @@ export default function StudentsEdit({
                 previous_school: form.previous_school,
                 previous_class: form.previous_class,
                 previous_gpa: form.previous_gpa ? Number(form.previous_gpa) : null,
-                is_active: form.is_active,
+                photo: photoFile,
+                remove_photo: removePhoto ? 1 : 0,
+                is_active: form.is_active ? 1 : 0,
             },
             {
+                forceFormData: true,
                 onError: (err) => {
                     setErrors(err);
                 },
@@ -190,6 +209,73 @@ export default function StudentsEdit({
                         <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-slate-100">
                             Personal Information
                         </h2>
+
+                        {/* Optional Student Photo */}
+                        <div className="mb-6 flex flex-col gap-4 rounded-lg border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-950/50">
+                            <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700 dark:bg-slate-900">
+                                {photoPreview ? (
+                                    <img
+                                        src={photoPreview}
+                                        alt="New student photo preview"
+                                        className="h-full w-full object-cover"
+                                    />
+                                ) : student.photo_url && !removePhoto ? (
+                                    <img
+                                        key={student.photo_url}
+                                        src={student.photo_url}
+                                        alt={student.name_en}
+                                        className="h-full w-full object-cover"
+                                    />
+                                ) : (
+                                    <span className="text-xs font-medium text-slate-400">No Photo</span>
+                                )}
+                            </div>
+                            <div className="flex-1 space-y-1.5">
+                                <label
+                                    htmlFor="student_photo"
+                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                                >
+                                    Student Photo <span className="text-xs font-normal text-slate-400">(Optional)</span>
+                                </label>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                    Used on Student List, Admit Cards, and Student ID Cards. JPG, PNG, or WebP up to 2MB.
+                                </p>
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                    <input
+                                        id="student_photo"
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={handlePhotoChange}
+                                        className="block w-full max-w-xs text-xs text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-accent-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-accent-700 hover:file:bg-accent-100 dark:text-slate-300 dark:file:bg-accent-950/50 dark:file:text-accent-300"
+                                    />
+                                    {photoPreview ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setPhotoFile(null);
+                                                setPhotoPreview(null);
+                                            }}
+                                            className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                                        >
+                                            Cancel new photo
+                                        </button>
+                                    ) : (
+                                        student.photo_url && !removePhoto && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setRemovePhoto(true)}
+                                                className="rounded-md border border-rose-200 px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:hover:bg-rose-950/30"
+                                            >
+                                                Remove photo
+                                            </button>
+                                        )
+                                    )}
+                                </div>
+                                {errors.photo && (
+                                    <p className="text-xs text-rose-500">{errors.photo}</p>
+                                )}
+                            </div>
+                        </div>
 
                         <div className="grid gap-6 sm:grid-cols-2">
                             <div>

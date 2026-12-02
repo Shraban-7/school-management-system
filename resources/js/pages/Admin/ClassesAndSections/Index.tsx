@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import AppIcon from '@/components/AppIcon';
+import { Pagination, type PaginationLink } from '@/components/Pagination';
 import { useSidebarStack } from '@/composables/useNavStack';
 import { useI18n } from '@/composables/useI18n';
 import type { SidebarConfig } from '@/types/sidebar';
@@ -25,6 +26,7 @@ interface Props {
         total: number;
         last_page: number;
         current_page: number;
+        links?: PaginationLink[];
     };
     sidebar: SidebarConfig;
 }
@@ -189,6 +191,7 @@ export default function ClassesAndSectionsIndex({ items, sidebar }: Props) {
                             </tbody>
                         </table>
                     </div>
+                    <Pagination links={items.links} from={items.from} to={items.to} total={items.total} />
                 </section>
             </div>
         </DashboardLayout>

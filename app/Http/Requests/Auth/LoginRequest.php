@@ -11,6 +11,16 @@ class LoginRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $rawPhone = (string) $this->input('phone', '');
+        $cleaned = preg_replace('/[\s\-\(\)]+/', '', trim($rawPhone)) ?? $rawPhone;
+
+        $this->merge([
+            'phone' => $cleaned,
+        ]);
+    }
+
     public function rules(): array
     {
         return [

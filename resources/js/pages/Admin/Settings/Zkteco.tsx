@@ -9,6 +9,8 @@ import type { SidebarConfig } from '@/types/sidebar';
 interface ZktecoConfig {
     id: number | null;
     name: string;
+    serial_number?: string | null;
+    has_adms_secret?: boolean;
     ip_address: string;
     port: number;
     comm_key: number;
@@ -52,6 +54,8 @@ export default function ZktecoSettingsPage({
 
     const [form, setForm] = useState({
         name: zkteco.name,
+        serial_number: zkteco.serial_number ?? '',
+        adms_secret: '',
         ip_address: zkteco.ip_address,
         port: zkteco.port,
         comm_key: zkteco.comm_key,
@@ -390,6 +394,30 @@ export default function ZktecoSettingsPage({
                                         <span className="text-[11px] text-slate-500 dark:text-slate-400">
                                             {t('settings.comm_password_hint')}
                                         </span>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                            Device Serial Number (ADMS SN)
+                                        </label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. ZK-MAIN-001"
+                                            value={form.serial_number}
+                                            onChange={(e) => setForm({ ...form, serial_number: e.target.value })}
+                                            className="mt-1.5 h-10 block w-full rounded-lg border border-slate-200 bg-white px-3.5 font-mono text-sm text-slate-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                            ADMS Push Secret {zkteco.has_adms_secret ? '(Configured)' : '(Optional)'}
+                                        </label>
+                                        <input
+                                            type="password"
+                                            placeholder={zkteco.has_adms_secret ? 'Leave blank to keep existing secret' : 'Shared secret for /iclock/cdata'}
+                                            value={form.adms_secret}
+                                            onChange={(e) => setForm({ ...form, adms_secret: e.target.value })}
+                                            className="mt-1.5 h-10 block w-full rounded-lg border border-slate-200 bg-white px-3.5 font-mono text-sm text-slate-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                                        />
                                     </div>
 
                                     <div>

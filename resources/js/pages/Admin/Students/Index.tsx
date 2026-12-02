@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import AppIcon from '@/components/AppIcon';
+import UserIdentity from '@/components/UserIdentity';
+import { Pagination, type PaginationLink } from '@/components/Pagination';
 import { useSidebarStack } from '@/composables/useNavStack';
 import { useI18n } from '@/composables/useI18n';
 import type { SidebarConfig } from '@/types/sidebar';
@@ -16,6 +18,7 @@ interface StudentRow {
     gender: string;
     is_active: boolean;
     photo: string | null;
+    photo_url?: string | null;
     created_at: string | null;
 }
 
@@ -26,12 +29,11 @@ interface Props {
         to: number;
         total: number;
         last_page: number;
+        links?: PaginationLink[];
         current_page: number;
     };
     sidebar: SidebarConfig;
 }
-
-const initial = (name: string) => name.charAt(0).toUpperCase();
 
 export default function StudentsIndex({ students, sidebar }: Props) {
     const { t, bi, isBangla, formatNumber } = useI18n();
@@ -115,7 +117,6 @@ export default function StudentsIndex({ students, sidebar }: Props) {
                         <table className="min-w-full divide-y divide-slate-200 text-sm dark:divide-slate-800">
                             <thead className="bg-slate-50 text-left text-xs font-semibold tracking-wider text-slate-500 uppercase dark:bg-slate-950/40 dark:text-slate-400">
                                 <tr>
-                                    <th className="px-4 py-3">{isBangla ? 'ছবি' : 'Photo'}</th>
                                     <th className="px-4 py-3">{t('students.student_name', undefined, 'Name')}</th>
                                     <th className="px-4 py-3">{t('students.roll_number', undefined, 'Roll')}</th>
                                     <th className="px-4 py-3">{t('students.class', undefined, 'Class')}</th>
@@ -132,32 +133,12 @@ export default function StudentsIndex({ students, sidebar }: Props) {
                                         className="text-slate-700 hover:bg-slate-50/60 dark:text-slate-200 dark:hover:bg-slate-800/40"
                                     >
                                         <td className="px-4 py-3">
-                                            {student.photo ? (
-                                                <div className="h-8 w-8 overflow-hidden rounded-full">
-                                                    <img
-                                                        src={student.photo}
-                                                        alt={student.name_en}
-                                                        className="h-full w-full object-cover"
-                                                    />
-                                                </div>
-                                            ) : (
-                                                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-100 text-xs font-semibold text-accent-700 dark:bg-accent-950/40 dark:text-accent-300">
-                                                    {initial(student.name_en || student.name_bn || 'S')}
-                                                </div>
-                                            )}
-                                        </td>
-                                        <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
-                                            <div>{bi(student.name_en, student.name_bn)}</div>
-                                            {isBangla && student.name_en && (
-                                                <div className="text-xs text-slate-400">
-                                                    {student.name_en}
-                                                </div>
-                                            )}
-                                            {!isBangla && student.name_bn && (
-                                                <div className="text-xs text-slate-400">
-                                                    {student.name_bn}
-                                                </div>
-                                            )}
+                                            <UserIdentity
+                                                name={bi(student.name_en, student.name_bn)}
+                                                secondaryName={isBangla ? student.name_en : student.name_bn}
+                                                photoUrl={student.photo_url || student.photo}
+                                                href={`/admin/students/${student.id}`}
+                                            />
                                         </td>
                                         <td className="px-4 py-3 font-mono text-xs">
                                             {student.roll_number ? formatNumber(student.roll_number) : '—'}
@@ -165,7 +146,7 @@ export default function StudentsIndex({ students, sidebar }: Props) {
                                         <td className="px-4 py-3">{student.class_name}</td>
                                         <td className="px-4 py-3">{student.section_name}</td>
                                         <td className="px-4 py-3 capitalize">
-                                            {student.gender === 'male' ? (isBangla ? 'ছাত্র' : 'Male') : student.gender === 'female' ? (isBangla ? 'ছাত্রী' : 'Female') : student.gender}
+                                            {student.gender?.toLowerCase() === 'male' ? (isBangla ? 'ছাত্র' : 'Male') : student.gender?.toLowerCase() === 'female' ? (isBangla ? 'ছাত্রী' : 'Female') : student.gender}
                                         </td>
                                         <td className="px-4 py-3">
                                             <span
@@ -219,7 +200,7 @@ export default function StudentsIndex({ students, sidebar }: Props) {
                                 {filtered.length === 0 && (
                                     <tr>
                                         <td
-                                            colSpan={8}
+                                            colSpan={7}
                                             className="px-4 py-12 text-center text-sm text-slate-500 dark:text-slate-400"
                                         >
                                             {isBangla ? 'কোনো শিক্ষার্থী পাওয়া যায়নি।' : 'No students found.'}
@@ -229,6 +210,7 @@ export default function StudentsIndex({ students, sidebar }: Props) {
                             </tbody>
                         </table>
                     </div>
+                    <Pagination links={students.links} from={students.from} to={students.to} total={students.total} />
                 </section>
             </div>
         </DashboardLayout>

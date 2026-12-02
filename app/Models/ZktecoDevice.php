@@ -14,15 +14,14 @@ class ZktecoDevice extends Model
 
     protected $guarded = ['id'];
 
-    protected function casts(): array
-    {
-        return [
-            'port' => 'integer',
-            'comm_key' => 'integer',
-            'is_enabled' => 'boolean',
-            'last_sync_at' => 'datetime',
-        ];
-    }
+    protected $hidden = ['adms_secret'];
+
+    protected $casts = [
+        'port' => 'integer',
+        'comm_key' => 'integer',
+        'is_enabled' => 'boolean',
+        'last_sync_at' => 'datetime',
+    ];
 
     public function institution(): BelongsTo
     {

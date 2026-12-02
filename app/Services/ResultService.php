@@ -6,20 +6,16 @@ use App\Helpers\GradeScale;
 use App\Models\Exam;
 use App\Models\Mark;
 use App\Models\Student;
+use App\Models\Subject;
 use Illuminate\Support\Collection;
 
 /**
- * Turns raw marks into Bangladesh-style GPA results.
- *
- * Rules applied (school default — confirm against the board before assuming
- * they are exact, see FEATURES.md):
- *  - Each subject is graded from total_marks against the subject's own
- *    full_marks / pass_marks (A+ 80-100 = 5.0 … D 33-39 = 1.0, F below pass).
- *  - Failing (or being absent in) ANY subject fails the whole result and the
- *    combined GPA becomes 0.00 — this is the standard SSC/HSC rule.
- *  - Combined GPA (when passed) is the average of subject grade points,
- *    rounded to 2 decimals. The optional-/4th-subject grace-point adjustment
- *    used by some public boards is NOT applied — flag for owner if needed.
+ * Turns raw marks into Bangladesh Education Board style GPA results:
+ *  - Component-wise pass checks (CQ/Written, MCQ, Practical) when component pass marks are defined on Subject.
+ *  - Overall F (GPA 0.00) if any compulsory subject fails or is absent.
+ *  - SSC/HSC/Dakhil 4th (optional) subject bonus rule: optional subjects do not fail the student;
+ *    grade points above 2.00 add (point - 2.00) bonus to the compulsory GPA numerator, capped at 5.00.
+ *  - Tie-aware merit position (excluding failed and unmarked students).
  */
 class ResultService
 {
@@ -33,11 +29,13 @@ class ResultService
         $subject = $mark->subject;
         $full = (float) ($subject?->full_marks ?: 100);
         $pass = (float) ($subject?->pass_marks ?: 33);
+        $subjectType = $subject?->subject_type ?: 'compulsory';
 
         $base = [
             'subject_id' => $mark->subject_id,
             'subject_en' => $subject?->name_en,
             'subject_bn' => $subject?->name_bn,
+            'subject_type' => $subjectType,
             'full_marks' => $full,
             'pass_marks' => $pass,
             'written_marks' => $mark->is_absent ? null : (float) $mark->written_marks,
@@ -51,11 +49,25 @@ class ResultService
                 'grade' => 'Abs',
                 'point' => 0.00,
                 'passed' => false,
+                'component_failed' => false,
                 'is_absent' => true,
             ];
         }
 
         $total = (float) $mark->total_marks;
+        $componentFailed = $this->hasComponentFailure($mark, $subject);
+
+        if ($componentFailed) {
+            return $base + [
+                'total' => $total,
+                'grade' => 'F',
+                'point' => 0.00,
+                'passed' => false,
+                'component_failed' => true,
+                'is_absent' => false,
+            ];
+        }
+
         $grade = GradeScale::calculate($total, $full, $pass);
 
         return $base + [
@@ -63,8 +75,33 @@ class ResultService
             'grade' => $grade['grade'],
             'point' => $grade['point'],
             'passed' => $total >= $pass,
+            'component_failed' => false,
             'is_absent' => false,
         ];
+    }
+
+    /**
+     * Check written, MCQ, and practical pass thresholds when configured on the subject.
+     */
+    protected function hasComponentFailure(Mark $mark, ?Subject $subject): bool
+    {
+        if (! $subject) {
+            return false;
+        }
+
+        if ($subject->written_pass_marks !== null && (float) $mark->written_marks < (float) $subject->written_pass_marks) {
+            return true;
+        }
+
+        if ($subject->mcq_pass_marks !== null && (float) $mark->mcq_marks < (float) $subject->mcq_pass_marks) {
+            return true;
+        }
+
+        if ($subject->practical_pass_marks !== null && (float) $mark->practical_marks < (float) $subject->practical_pass_marks) {
+            return true;
+        }
+
+        return false;
     }
 
     /**
@@ -84,35 +121,56 @@ class ResultService
                 'gpa' => null,
                 'grade' => 'N/A',
                 'passed' => null,
+                'optional_bonus' => 0.0,
             ];
         }
 
-        $failed = $subjects->where('passed', false)->count();
+        $compulsory = $subjects->filter(fn (array $row) => ($row['subject_type'] ?? 'compulsory') !== 'optional')->values();
+        $optional = $subjects->filter(fn (array $row) => ($row['subject_type'] ?? 'compulsory') === 'optional')->values();
+
+        // Fallback if student only has optional subjects entered
+        if ($compulsory->isEmpty()) {
+            $compulsory = $optional;
+            $optional = collect();
+        }
+
+        $compulsoryFailed = $compulsory->where('passed', false)->count();
         $totalObtained = (float) $subjects->whereNotNull('total')->sum('total');
         $fullTotal = (float) $subjects->sum('full_marks');
 
-        if ($failed > 0) {
+        if ($compulsoryFailed > 0) {
             return [
                 'subject_count' => $subjects->count(),
                 'total' => $totalObtained,
                 'full_total' => $fullTotal,
-                'failed_count' => $failed,
+                'failed_count' => $subjects->where('passed', false)->count(),
                 'gpa' => 0.00,
                 'grade' => 'F',
                 'passed' => false,
+                'optional_bonus' => 0.0,
             ];
         }
 
-        $gpa = round((float) $subjects->avg('point'), 2);
+        $compulsoryPointsSum = (float) $compulsory->sum('point');
+        $optionalBonus = (float) $optional->sum(function (array $row): float {
+            if (! ($row['passed'] ?? false)) {
+                return 0.0;
+            }
+
+            return max(0.0, (float) ($row['point'] ?? 0) - 2.0);
+        });
+
+        $gpa = round(min(5.00, ($compulsoryPointsSum + $optionalBonus) / max(1, $compulsory->count())), 2);
 
         return [
             'subject_count' => $subjects->count(),
             'total' => $totalObtained,
             'full_total' => $fullTotal,
-            'failed_count' => 0,
+            'failed_count' => $optional->where('passed', false)->count(),
             'gpa' => $gpa,
             'grade' => GradeScale::letterFromGpa($gpa),
             'passed' => true,
+            'optional_bonus' => round($optionalBonus, 2),
         ];
     }
 
@@ -141,8 +199,7 @@ class ResultService
     }
 
     /**
-     * Class/section tabulation for an exam: a ranked list of students with
-     * their per-subject grades and overall result.
+     * Class/section tabulation for an exam: tie-aware ranked list of passed students, followed by failed/unmarked.
      *
      * @return array{columns: array<int, array{id: int, name_en: ?string}>, rows: array<int, array<string, mixed>>}
      */
@@ -211,10 +268,28 @@ class ResultService
             })
             ->values();
 
-        $position = 0;
-        $ranked = $ranked->map(function (array $row) use (&$position) {
-            $position++;
-            $row['position'] = $row['has_marks'] ? $position : null;
+        // Standard tie-aware competition ranking (1, 1, 3...) ONLY for students who passed.
+        $passIndex = 0;
+        $lastRank = null;
+        $lastGpa = null;
+        $lastTotal = null;
+
+        $ranked = $ranked->map(function (array $row) use (&$passIndex, &$lastRank, &$lastGpa, &$lastTotal) {
+            if (! $row['has_marks'] || $row['passed'] !== true) {
+                $row['position'] = null;
+
+                return $row;
+            }
+
+            $passIndex++;
+            if ($lastGpa === $row['gpa'] && $lastTotal === $row['total']) {
+                $row['position'] = $lastRank;
+            } else {
+                $lastRank = $passIndex;
+                $lastGpa = $row['gpa'];
+                $lastTotal = $row['total'];
+                $row['position'] = $passIndex;
+            }
 
             return $row;
         });

@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import AppIcon from '@/components/AppIcon';
+import UserIdentity from '@/components/UserIdentity';
+import { Pagination, type PaginationLink } from '@/components/Pagination';
 import { useSidebarStack } from '@/composables/useNavStack';
 import { useI18n } from '@/composables/useI18n';
 import type { SidebarConfig } from '@/types/sidebar';
@@ -16,6 +18,8 @@ interface TeacherRow {
     mobile: string;
     email: string;
     gender: string;
+    photo?: string | null;
+    photo_url?: string | null;
     is_active: boolean;
     institution_name: string;
     joining_date: string | null;
@@ -28,6 +32,7 @@ interface Props {
         from: number;
         to: number;
         total: number;
+        links?: PaginationLink[];
         last_page: number;
         current_page: number;
     };
@@ -132,18 +137,13 @@ export default function TeachersIndex({ teachers, sidebar }: Props) {
                                         key={teacher.id}
                                         className="text-slate-700 hover:bg-slate-50/60 dark:text-slate-200 dark:hover:bg-slate-800/40"
                                     >
-                                        <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">
-                                            <div>{bi(teacher.name_en, teacher.name_bn)}</div>
-                                            {isBangla && teacher.name_en && (
-                                                <div className="text-xs text-slate-400">
-                                                    {teacher.name_en}
-                                                </div>
-                                            )}
-                                            {!isBangla && teacher.name_bn && (
-                                                <div className="text-xs text-slate-400">
-                                                    {teacher.name_bn}
-                                                </div>
-                                            )}
+                                        <td className="px-4 py-3">
+                                            <UserIdentity
+                                                name={bi(teacher.name_en, teacher.name_bn)}
+                                                secondaryName={isBangla ? teacher.name_en : teacher.name_bn}
+                                                photoUrl={teacher.photo_url || teacher.photo}
+                                                href={`/admin/teachers/${teacher.id}`}
+                                            />
                                         </td>
                                         <td className="px-4 py-3">{teacher.designation}</td>
                                         <td className="px-4 py-3">
@@ -173,6 +173,14 @@ export default function TeachersIndex({ teachers, sidebar }: Props) {
                                         </td>
                                         <td className="px-4 py-3 text-right">
                                             <div className="inline-flex items-center gap-1">
+                                                <Link
+                                                    href={`/admin/teachers/${teacher.id}`}
+                                                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                                                    aria-label={t('common.view', undefined, 'View teacher')}
+                                                    title={t('common.view', undefined, 'View teacher')}
+                                                >
+                                                    <AppIcon name="eye" className="h-4 w-4" />
+                                                </Link>
                                                 <Link
                                                     href={`/admin/teachers/${teacher.id}/edit`}
                                                     className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
@@ -207,6 +215,7 @@ export default function TeachersIndex({ teachers, sidebar }: Props) {
                             </tbody>
                         </table>
                     </div>
+                    <Pagination links={teachers.links} from={teachers.from} to={teachers.to} total={teachers.total} />
                 </section>
             </div>
         </DashboardLayout>

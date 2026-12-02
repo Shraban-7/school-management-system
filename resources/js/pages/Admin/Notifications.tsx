@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
-import { Head } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import AppIcon from '@/components/AppIcon';
 import { useSidebarStack } from '@/composables/useNavStack';
@@ -15,6 +15,7 @@ interface Notification {
     time: string;
     level: Level;
     read: boolean;
+    link_url?: string | null;
 }
 
 interface AdminNotificationsProps {
@@ -85,7 +86,17 @@ export default function AdminNotifications({
                             {t('notifications.unread_count', { unread: formatNumber(unreadCount), total: formatNumber(items.length) }, `${formatNumber(unreadCount)} unread of ${formatNumber(items.length)} total`)}
                         </p>
                     </div>
-                    <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
+                    <div className="flex items-center gap-2">
+                        {unreadCount > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => router.post('/notifications/read-all', {}, { preserveScroll: true })}
+                                className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            >
+                                Mark all read
+                            </button>
+                        )}
+                        <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
                         <button
                             type="button"
                             className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
@@ -108,6 +119,7 @@ export default function AdminNotifications({
                         >
                             {t('notifications.unread', {}, 'Unread')}
                         </button>
+                        </div>
                     </div>
                 </header>
 
@@ -134,7 +146,13 @@ export default function AdminNotifications({
                                 </span>
                                 <div className="min-w-0 flex-1">
                                     <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                                        {notification.title}
+                                        {notification.link_url ? (
+                                            <Link href={notification.link_url} className="hover:underline">
+                                                {notification.title}
+                                            </Link>
+                                        ) : (
+                                            notification.title
+                                        )}
                                     </p>
                                     <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">
                                         {notification.body}
@@ -146,6 +164,7 @@ export default function AdminNotifications({
                                 {!notification.read && (
                                     <button
                                         type="button"
+                                        onClick={() => router.post(`/notifications/${notification.id}/read`, {}, { preserveScroll: true })}
                                         className="inline-flex h-7 items-center rounded-md border border-slate-200 px-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                                     >
                                         {t('notifications.mark_read', {}, 'Mark read')}

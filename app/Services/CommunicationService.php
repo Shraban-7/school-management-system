@@ -43,18 +43,38 @@ class CommunicationService
             $errorMessage = 'SMS sending is disabled in system settings.';
         } else {
             try {
-                // If a live API URL and key are configured, attempt HTTP post
-                if ($settings->sms_api_url && $settings->sms_api_key && filter_var($settings->sms_api_url, FILTER_VALIDATE_URL)) {
-                    $response = Http::timeout(5)->post($settings->sms_api_url, [
-                        'api_key' => $settings->sms_api_key,
-                        'sender_id' => $settings->sms_sender_id ?? 'SMS-APP',
-                        'to' => $cleanPhone,
-                        'message' => $message,
-                    ]);
-
-                    if ($response->failed()) {
+                // If a live API URL and key are configured, verify URL safety before attempting HTTP post
+                if ($settings->sms_api_url && $settings->sms_api_key) {
+                    if (! CommunicationSetting::isSafeExternalUrl($settings->sms_api_url)) {
                         $status = 'failed';
-                        $errorMessage = 'Gateway returned HTTP '.$response->status().': '.$response->body();
+                        $errorMessage = 'Blocked unsafe or private SMS gateway URL.';
+                    } else {
+                        $payload = match ($settings->sms_provider) {
+                            'greenweb' => [
+                                'token' => $settings->sms_api_key,
+                                'to' => $cleanPhone,
+                                'message' => $message,
+                            ],
+                            'bulksmsbd' => [
+                                'api_key' => $settings->sms_api_key,
+                                'senderid' => $settings->sms_sender_id ?? 'SMS-APP',
+                                'number' => $cleanPhone,
+                                'message' => $message,
+                            ],
+                            default => [
+                                'api_key' => $settings->sms_api_key,
+                                'sender_id' => $settings->sms_sender_id ?? 'SMS-APP',
+                                'to' => $cleanPhone,
+                                'message' => $message,
+                            ],
+                        };
+
+                        $response = Http::timeout(5)->post($settings->sms_api_url, $payload);
+
+                        if ($response->failed()) {
+                            $status = 'failed';
+                            $errorMessage = 'Gateway returned HTTP '.$response->status().': '.$response->body();
+                        }
                     }
                 } else {
                     // Simulated / development gateway mode
@@ -252,6 +272,7 @@ class CommunicationService
             $query = AttendanceRecord::query()
                 ->where('status', 'absent')
                 ->whereDate('date', $date)
+                ->whereHas('student', fn ($q) => $q->where('is_active', true))
                 ->with(['student.class', 'student.guardians']);
 
             if ($classId) {
@@ -305,7 +326,9 @@ class CommunicationService
         }
 
         // Audience: class or all_guardians
-        $studentQuery = Student::query()->with(['class', 'guardians']);
+        $studentQuery = Student::query()
+            ->where('is_active', true)
+            ->with(['class', 'guardians']);
         if ($audience === 'class' && $classId) {
             $studentQuery->where('class_id', $classId);
         }
@@ -340,9 +363,17 @@ class CommunicationService
      */
     protected function wrapInEmailTemplate(string $subject, string $content, Institution $school): string
     {
+        $safeSubject = e($subject);
+        $safeSchoolName = e($school->name_en);
+        $safeEiin = e((string) $school->eiin_number);
+        $safeBoard = e((string) $school->board_affiliation);
+        $safeAddress = e((string) $school->address);
+        $safePhone = e((string) $school->phone);
+        $safeBody = nl2br(e($content));
+
         $logoHtml = $school->logoUrl()
-            ? '<img src="'.$school->logoUrl().'" alt="'.$school->name_en.'" style="height: 48px; max-width: 140px; object-fit: contain; margin-bottom: 8px;" />'
-            : '<div style="font-size: 22px; font-weight: 700; color: #1e293b;">'.$school->name_en.'</div>';
+            ? '<img src="'.e(url($school->logoUrl())).'" alt="'.$safeSchoolName.'" style="height: 48px; max-width: 140px; object-fit: contain; margin-bottom: 8px;" />'
+            : '<div style="font-size: 22px; font-weight: 700; color: #1e293b;">'.$safeSchoolName.'</div>';
 
         $year = date('Y');
 
@@ -352,7 +383,7 @@ class CommunicationService
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{$subject}</title>
+    <title>{$safeSubject}</title>
 </head>
 <body style="margin: 0; padding: 0; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #334155; line-height: 1.6;">
     <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f1f5f9; padding: 32px 16px;">
@@ -363,27 +394,27 @@ class CommunicationService
                     <tr>
                         <td style="padding: 28px 32px; background-color: #ffffff; border-bottom: 2px solid #4f46e5; text-align: center;">
                             {$logoHtml}
-                            <div style="font-size: 13px; color: #64748b; margin-top: 4px;">EIIN: {$school->eiin_number} • {$school->board_affiliation} Board</div>
+                            <div style="font-size: 13px; color: #64748b; margin-top: 4px;">EIIN: {$safeEiin} • {$safeBoard} Board</div>
                         </td>
                     </tr>
                     <!-- Subject Bar -->
                     <tr>
                         <td style="padding: 16px 32px; background-color: #f8fafc; border-bottom: 1px solid #e2e8f0;">
-                            <h1 style="margin: 0; font-size: 18px; font-weight: 600; color: #0f172a;">{$subject}</h1>
+                            <h1 style="margin: 0; font-size: 18px; font-weight: 600; color: #0f172a;">{$safeSubject}</h1>
                         </td>
                     </tr>
                     <!-- Body Content -->
                     <tr>
                         <td style="padding: 32px; font-size: 15px; color: #334155;">
-                            {$content}
+                            {$safeBody}
                         </td>
                     </tr>
                     <!-- Footer -->
                     <tr>
                         <td style="padding: 24px 32px; background-color: #f8fafc; border-top: 1px solid #e2e8f0; text-align: center; font-size: 12px; color: #64748b;">
-                            <p style="margin: 0 0 6px;"><strong>{$school->name_en}</strong></p>
-                            <p style="margin: 0 0 6px;">{$school->address} • Tel: {$school->phone}</p>
-                            <p style="margin: 0; font-size: 11px; color: #94a3b8;">© {$year} {$school->name_en}. All rights reserved.</p>
+                            <p style="margin: 0 0 6px;"><strong>{$safeSchoolName}</strong></p>
+                            <p style="margin: 0 0 6px;">{$safeAddress} • Tel: {$safePhone}</p>
+                            <p style="margin: 0; font-size: 11px; color: #94a3b8;">© {$year} {$safeSchoolName}. All rights reserved.</p>
                         </td>
                     </tr>
                 </table>

@@ -22,8 +22,7 @@ use Tests\TestCase;
 |
 */
 
-pest()->extend(TestCase::class)
-    ->use(RefreshDatabase::class)
+uses(TestCase::class, RefreshDatabase::class)
     ->beforeEach(fn () => Institution::forgetCurrentCache())
     ->in('Feature');
 

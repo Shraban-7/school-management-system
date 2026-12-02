@@ -3,14 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Models\ClassesAndSection;
+use App\Models\DocumentTemplate;
 use App\Models\Exam;
+use App\Models\Institution;
 use App\Models\Student;
 use App\Models\User;
+use App\Services\PdfService;
 use App\Services\ResultService;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -24,7 +27,11 @@ class ResultController extends Controller
 
     public function index(): Response
     {
+        $institution = Institution::current();
+
         return Inertia::render('Admin/Results/Index', [
+            'school' => $institution->toPublicArray(),
+            'transcriptTemplates' => DocumentTemplate::templatesFor(DocumentTemplate::TYPE_TRANSCRIPT, $institution->id),
             'exams' => $this->examList(),
             'sidebar' => app(DashboardController::class)->adminSidebar(),
         ]);
@@ -32,13 +39,15 @@ class ResultController extends Controller
 
     public function show(Request $request, Exam $exam): Response
     {
-        $exam->load(['institution:id,name_en,name_bn', 'session:id,session_name']);
+        $exam->load(['institution', 'session:id,session_name']);
 
         $classId = $request->integer('class_id') ?: null;
 
         $tabulation = $this->results->classResults($exam, $classId);
 
         return Inertia::render('Admin/Results/Show', [
+            'school' => $exam->institution?->toPublicArray(),
+            'transcriptTemplates' => DocumentTemplate::templatesFor(DocumentTemplate::TYPE_TRANSCRIPT, $exam->institution_id),
             'exam' => $this->examPayload($exam),
             'classes' => $this->classOptions($exam),
             'selectedClassId' => $classId,
@@ -48,19 +57,27 @@ class ResultController extends Controller
         ]);
     }
 
-    public function reportCard(Exam $exam, Student $student): Response
+    public function reportCard(Request $request, Exam $exam, Student $student): Response
     {
+        $template = DocumentTemplate::resolveForRequest(
+            DocumentTemplate::TYPE_TRANSCRIPT,
+            $request->integer('template_id') ?: null,
+            $exam->institution_id,
+        );
+
         return Inertia::render('Admin/Results/ReportCard', [
             'report' => $this->buildReportCard($exam, $student),
+            'template' => $template,
+            'templates' => DocumentTemplate::templatesFor(DocumentTemplate::TYPE_TRANSCRIPT, $exam->institution_id),
             'backHref' => "/admin/results/{$exam->id}",
-            'pdfHref' => "/admin/results/{$exam->id}/students/{$student->id}/pdf",
+            'pdfHref' => "/admin/results/{$exam->id}/students/{$student->id}/pdf?template_id={$template->id}",
             'sidebar' => app(DashboardController::class)->adminSidebar(),
         ]);
     }
 
-    public function reportCardPdf(Exam $exam, Student $student): HttpResponse
+    public function reportCardPdf(Request $request, Exam $exam, Student $student): HttpResponse
     {
-        return $this->streamReportCardPdf($exam, $student);
+        return $this->streamReportCardPdf($exam, $student, $request->integer('template_id') ?: null);
     }
 
     // ---------------------------------------------------------------------
@@ -85,10 +102,17 @@ class ResultController extends Controller
         abort_unless($student !== null, 403, 'No student profile is linked to your account.');
         $this->assertPublishedFor($exam, $student);
 
+        $template = DocumentTemplate::resolveForRequest(
+            DocumentTemplate::TYPE_TRANSCRIPT,
+            $request->integer('template_id') ?: null,
+            $exam->institution_id,
+        );
+
         return Inertia::render('Student/Results/Show', [
             'report' => $this->buildReportCard($exam, $student),
+            'template' => $template,
             'backHref' => '/student/results',
-            'pdfHref' => "/student/results/{$exam->id}/pdf",
+            'pdfHref' => "/student/results/{$exam->id}/pdf?template_id={$template->id}",
             'sidebar' => app(DashboardController::class)->studentSidebar(),
         ]);
     }
@@ -100,7 +124,7 @@ class ResultController extends Controller
         abort_unless($student !== null, 403);
         $this->assertPublishedFor($exam, $student);
 
-        return $this->streamReportCardPdf($exam, $student);
+        return $this->streamReportCardPdf($exam, $student, $request->integer('template_id') ?: null);
     }
 
     // ---------------------------------------------------------------------
@@ -145,10 +169,17 @@ class ResultController extends Controller
         $this->assertGuardianOf($request->user(), $student);
         $this->assertPublishedFor($exam, $student);
 
+        $template = DocumentTemplate::resolveForRequest(
+            DocumentTemplate::TYPE_TRANSCRIPT,
+            $request->integer('template_id') ?: null,
+            $exam->institution_id,
+        );
+
         return Inertia::render('Parent/Results/Show', [
             'report' => $this->buildReportCard($exam, $student),
+            'template' => $template,
             'backHref' => "/parent/children/{$student->id}/results",
-            'pdfHref' => "/parent/children/{$student->id}/results/{$exam->id}/pdf",
+            'pdfHref' => "/parent/children/{$student->id}/results/{$exam->id}/pdf?template_id={$template->id}",
             'sidebar' => app(DashboardController::class)->parentSidebar(),
         ]);
     }
@@ -158,7 +189,7 @@ class ResultController extends Controller
         $this->assertGuardianOf($request->user(), $student);
         $this->assertPublishedFor($exam, $student);
 
-        return $this->streamReportCardPdf($exam, $student);
+        return $this->streamReportCardPdf($exam, $student, $request->integer('template_id') ?: null);
     }
 
     // ---------------------------------------------------------------------
@@ -237,6 +268,12 @@ class ResultController extends Controller
                 'name_bn' => $exam->institution?->name_bn,
                 'eiin_number' => $exam->institution?->eiin_number,
                 'board_affiliation' => $exam->institution?->board_affiliation,
+                'address' => $exam->institution?->address,
+                'phone' => $exam->institution?->phone,
+                'email' => $exam->institution?->email,
+                'headmaster_name_en' => $exam->institution?->headmaster_name_en,
+                'headmaster_name_bn' => $exam->institution?->headmaster_name_bn,
+                'logo_url' => $exam->institution?->logoUrl(),
             ],
             'exam' => [
                 'id' => $exam->id,
@@ -270,16 +307,59 @@ class ResultController extends Controller
         ];
     }
 
-    private function streamReportCardPdf(Exam $exam, Student $student): HttpResponse
+    private function streamReportCardPdf(Exam $exam, Student $student, ?int $templateId = null): HttpResponse
     {
         $report = $this->buildReportCard($exam, $student);
+        $template = DocumentTemplate::resolveForRequest(
+            DocumentTemplate::TYPE_TRANSCRIPT,
+            $templateId,
+            $exam->institution_id,
+        );
 
-        $pdf = Pdf::loadView('pdf.gradesheet', ['report' => $report])
-            ->setPaper('a4');
+        $logoDataUri = $this->resolvePdfLogoDataUri($exam->institution, (bool) $template->show_logo);
 
         $filename = 'gradesheet-'.$student->roll_number.'-'.$exam->id.'.pdf';
 
-        return $pdf->download($filename);
+        return PdfService::downloadView('pdf.gradesheet', [
+            'report' => $report,
+            'template' => $template,
+            'logoDataUri' => $logoDataUri,
+        ], $filename);
+    }
+
+    private function resolvePdfLogoDataUri(?Institution $institution, bool $showLogo): ?string
+    {
+        if (! $showLogo) {
+            return null;
+        }
+
+        try {
+            if ($institution?->logo_path && Storage::disk('public')->exists($institution->logo_path)) {
+                $raw = Storage::disk('public')->get($institution->logo_path);
+                $ext = strtolower(pathinfo($institution->logo_path, PATHINFO_EXTENSION));
+                $mime = match ($ext) {
+                    'png' => 'image/png',
+                    'jpg', 'jpeg' => 'image/jpeg',
+                    'webp' => 'image/webp',
+                    default => null,
+                };
+                if ($mime && $raw !== '') {
+                    return 'data:'.$mime.';base64,'.base64_encode($raw);
+                }
+            }
+
+            $fallbackPng = public_path('logo.png');
+            if (is_file($fallbackPng)) {
+                $raw = file_get_contents($fallbackPng);
+                if ($raw !== false) {
+                    return 'data:image/png;base64,'.base64_encode($raw);
+                }
+            }
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return null;
     }
 
     private function studentFor(User $user): ?Student

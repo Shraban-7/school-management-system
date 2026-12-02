@@ -60,7 +60,7 @@ class CommunicationController extends Controller
             'templates' => $templates,
             'classes' => $classes,
             'logs' => $logs,
-            'settings' => $settings,
+            'settings' => $settings->toSafeArray(),
             'stats' => $stats,
             'preselectedAudience' => $request->query('audience', 'all_guardians'),
             'preselectedClassId' => $request->query('class_id') ? (int) $request->query('class_id') : null,
@@ -171,7 +171,16 @@ class CommunicationController extends Controller
             'sms_provider' => ['required', 'string', 'max:50'],
             'sms_api_key' => ['nullable', 'string'],
             'sms_sender_id' => ['nullable', 'string', 'max:50'],
-            'sms_api_url' => ['nullable', 'string', 'max:255'],
+            'sms_api_url' => [
+                'nullable',
+                'url',
+                'max:255',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (filled($value) && ! CommunicationSetting::isSafeExternalUrl((string) $value)) {
+                        $fail('The SMS API URL must be a valid public HTTP/HTTPS endpoint.');
+                    }
+                },
+            ],
             'sms_enabled' => ['boolean'],
             'mail_mailer' => ['required', 'string', 'max:30'],
             'mail_host' => ['nullable', 'string', 'max:255'],
@@ -186,6 +195,14 @@ class CommunicationController extends Controller
 
         $validated['sms_enabled'] = $request->boolean('sms_enabled');
         $validated['email_enabled'] = $request->boolean('email_enabled');
+
+        if (! filled($validated['sms_api_key'] ?? null)) {
+            unset($validated['sms_api_key']);
+        }
+
+        if (! filled($validated['mail_password'] ?? null)) {
+            unset($validated['mail_password']);
+        }
 
         $settings = CommunicationSetting::current();
         $settings->forceFill($validated)->save();

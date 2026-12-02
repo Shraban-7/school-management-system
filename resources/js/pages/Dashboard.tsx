@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import DashboardShell from '@/components/DashboardShell';
 import AppIcon from '@/components/AppIcon';
@@ -61,6 +61,8 @@ export default function Dashboard({
     schoolInfo,
     recentActivity,
 }: DashboardProps) {
+    const page = usePage();
+    const sharedSchool = (page.props as { school?: { logo_url?: string | null } }).school;
     const sidebarStack = useSidebarStack();
     const { t, bi, isBangla, formatNumber } = useI18n();
 
@@ -282,45 +284,45 @@ export default function Dashboard({
                 stats={stats}
             >
                 {/* School & Live Time Ribbon */}
-                <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 p-6 text-white shadow-sm dark:border-slate-800">
-                    <div className="relative z-10 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                        <div className="flex items-start gap-4">
+                <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 p-4 text-white shadow-sm sm:p-6 dark:border-slate-800">
+                    <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 md:items-center md:justify-between">
+                        <div className="flex items-start gap-3 sm:gap-4">
                             <AppLogo
-                                src={schoolInfo?.logo_url}
+                                src={schoolInfo?.logo_url ?? sharedSchool?.logo_url}
                                 name={schoolName}
                                 size="lg"
-                                className="shrink-0"
+                                className="shrink-0 [&>*]:h-10 [&>*]:w-10 sm:[&>*]:h-12 sm:[&>*]:w-12"
                             />
                             <div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-semibold text-emerald-300 backdrop-blur-xs">
+                                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300 backdrop-blur-xs sm:text-xs">
                                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                                         {t('dashboard.active_session')}: {schoolInfo?.session ?? '2026'}
                                     </span>
                                     {schoolInfo?.eiin && (
-                                        <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-medium text-slate-300">
+                                        <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-slate-300 sm:text-xs">
                                             {t('dashboard.eiin')}: {schoolInfo.eiin}
                                         </span>
                                     )}
                                 </div>
-                                <h2 className="mt-2 text-xl font-bold tracking-tight text-white md:text-2xl">
+                                <h2 className="mt-2 text-lg font-bold tracking-tight text-white sm:mt-2.5 sm:text-xl md:text-2xl">
                                     {schoolName}
                                 </h2>
-                                <p className="mt-1 text-xs text-slate-300 md:text-sm">
+                                <p className="mt-1 line-clamp-2 text-xs text-slate-300 md:text-sm">
                                     {t('dashboard.subtitle')}
                                 </p>
                             </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            <span className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 backdrop-blur-xs">
+                        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2 sm:shrink-0">
+                            <span className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 backdrop-blur-xs">
                                 <AppIcon name="calendar" className="h-4 w-4 text-accent-400" />
                                 {todayDateFormatted}
                             </span>
                             {(role === 'admin' || role === 'headmaster') && (
                                 <Link
                                     href="/admin/attendance"
-                                    className="inline-flex items-center gap-1.5 rounded-xl bg-accent-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-accent-500 active:scale-95"
+                                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-accent-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-500 active:scale-95 sm:min-h-0 sm:px-3.5 sm:py-2 sm:text-xs"
                                 >
                                     <AppIcon name="plus" className="h-4 w-4" />
                                     {t('dashboard.take_attendance')}
@@ -336,7 +338,7 @@ export default function Dashboard({
 
                 {/* KPI Cards Row (Consistent Color & Styling) */}
                 {stats && stats.length > 0 && (
-                    <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <section className="grid grid-cols-2 gap-2.5 min-[480px]:gap-3 sm:gap-4 xl:grid-cols-4">
                         {stats.map((stat, i) => (
                             <KpiCard
                                 key={stat.label || i}
@@ -352,12 +354,12 @@ export default function Dashboard({
                 )}
 
                 {/* Main Bento Layout - Balanced 50/50 2-Column Grid */}
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 min-[480px]:gap-5 sm:gap-6 xl:grid-cols-2">
                     {/* Left Column (50%) */}
                     <div className="space-y-6">
                         {/* Widget 1: Today's Live Attendance Command Gauge */}
                         {attendanceSummary && (
-                            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800/80 dark:bg-slate-900">
+                            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800/80 dark:bg-slate-900">
                                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4 dark:border-slate-800">
                                     <div className="flex items-center gap-2.5">
                                         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400">
@@ -374,14 +376,14 @@ export default function Dashboard({
                                     </div>
                                     <Link
                                         href="/admin/attendance"
-                                        className="inline-flex items-center gap-1 text-xs font-semibold text-accent-600 hover:text-accent-700 dark:text-accent-400"
+                                        className="-my-2 inline-flex items-center gap-1 px-2 py-2 text-xs font-semibold text-accent-600 hover:text-accent-700 dark:text-accent-400"
                                     >
                                         {t('dashboard.view_attendance_sheet')}
                                         <AppIcon name="arrow-right" className="h-3 w-3" />
                                     </Link>
                                 </div>
 
-                                <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                                <div className="mt-4 grid grid-cols-2 gap-2.5 sm:mt-5 sm:gap-3 xl:grid-cols-4">
                                     {/* Overall Attendance Rate */}
                                     <div className="flex flex-col justify-between rounded-xl border border-slate-100 bg-slate-50/80 p-3.5 sm:p-4 dark:border-slate-800/60 dark:bg-slate-800/40">
                                         <span className="text-xs font-medium text-slate-500 uppercase tracking-wider dark:text-slate-400">
@@ -463,7 +465,7 @@ export default function Dashboard({
                                 {/* Stacked Progress Bar */}
                                 {attendanceSummary.marked_today > 0 ? (
                                     <div className="mt-5 space-y-2">
-                                        <div className="flex justify-between text-xs text-slate-600 dark:text-slate-400">
+                                        <div className="flex flex-wrap justify-between gap-1 text-xs text-slate-600 dark:text-slate-400">
                                             <span>
                                                 {isBangla
                                                     ? `মোট ${formatNumber(attendanceSummary.total_students)} জনের মধ্যে ${formatNumber(attendanceSummary.marked_today)} জন নিবন্ধিত`
@@ -516,7 +518,7 @@ export default function Dashboard({
 
                         {/* Widget 2: Fee Collections & Financial Health */}
                         {financeSummary && (
-                            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800/80 dark:bg-slate-900">
+                            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800/80 dark:bg-slate-900">
                                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4 dark:border-slate-800">
                                     <div className="flex items-center gap-2.5">
                                         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 text-teal-600 dark:bg-teal-950/50 dark:text-teal-400">
@@ -533,19 +535,19 @@ export default function Dashboard({
                                     </div>
                                     <Link
                                         href="/admin/fees/invoices"
-                                        className="inline-flex items-center gap-1 text-xs font-semibold text-accent-600 hover:text-accent-700 dark:text-accent-400"
+                                        className="-my-2 inline-flex items-center gap-1 px-2 py-2 text-xs font-semibold text-accent-600 hover:text-accent-700 dark:text-accent-400"
                                     >
                                         {t('dashboard.manage_fee_invoices')}
                                         <AppIcon name="arrow-right" className="h-3 w-3" />
                                     </Link>
                                 </div>
 
-                                <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                <div className="mt-4 grid grid-cols-2 gap-2.5 sm:mt-5 sm:gap-3 sm:grid-cols-3">
                                     <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 sm:p-4 dark:border-slate-800/60 dark:bg-slate-800/40">
                                         <span className="text-xs font-medium text-slate-500 uppercase tracking-wider dark:text-slate-400">
                                             {t('dashboard.total_billed')}
                                         </span>
-                                        <p className="mt-2 text-2xl font-bold text-slate-900 dark:text-slate-50">
+                                        <p className="mt-2 truncate text-xl font-bold text-slate-900 sm:text-2xl dark:text-slate-50">
                                             {financeSummary.currency}
                                             {formatNumber(financeSummary.total_invoiced.toLocaleString(undefined, {
                                                 minimumFractionDigits: 0,
@@ -560,7 +562,7 @@ export default function Dashboard({
                                         <span className="text-xs font-semibold text-emerald-700 uppercase tracking-wider dark:text-emerald-300">
                                             {t('dashboard.collected')}
                                         </span>
-                                        <p className="mt-2 text-2xl font-bold text-emerald-700 dark:text-emerald-300">
+                                        <p className="mt-2 truncate text-xl font-bold text-emerald-700 sm:text-2xl dark:text-emerald-300">
                                             {financeSummary.currency}
                                             {formatNumber(financeSummary.total_collected.toLocaleString(undefined, {
                                                 minimumFractionDigits: 0,
@@ -575,7 +577,7 @@ export default function Dashboard({
                                         <span className="text-xs font-semibold text-amber-700 uppercase tracking-wider dark:text-amber-300">
                                             {t('dashboard.pending_dues')}
                                         </span>
-                                        <p className="mt-2 text-2xl font-bold text-amber-700 dark:text-amber-300">
+                                        <p className="mt-2 truncate text-xl font-bold text-amber-700 sm:text-2xl dark:text-amber-300">
                                             {financeSummary.currency}
                                             {formatNumber(financeSummary.total_due.toLocaleString(undefined, {
                                                 minimumFractionDigits: 0,
@@ -607,7 +609,7 @@ export default function Dashboard({
 
                         {/* Widget 3: Recent Notices & Circulars */}
                         {recentNotices && recentNotices.length > 0 && (
-                            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800/80 dark:bg-slate-900">
+                            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800/80 dark:bg-slate-900">
                                 <div className="flex items-center justify-between border-b border-slate-100 pb-3.5 dark:border-slate-800">
                                     <div className="flex items-center gap-2">
                                         <AppIcon name="megaphone" className="h-4 w-4 text-rose-600 dark:text-rose-400" />
@@ -617,7 +619,7 @@ export default function Dashboard({
                                     </div>
                                     <Link
                                         href="/notices"
-                                        className="text-xs font-semibold text-accent-600 hover:text-accent-700 dark:text-accent-400"
+                                        className="-my-2 px-2 py-2 text-xs font-semibold text-accent-600 hover:text-accent-700 dark:text-accent-400"
                                     >
                                         {t('dashboard.view_notice_board')}
                                     </Link>
@@ -645,7 +647,7 @@ export default function Dashboard({
 
                         {/* Widget 4: Recent Activity Log Timeline */}
                         {recentActivity && recentActivity.length > 0 && (
-                            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800/80 dark:bg-slate-900">
+                            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800/80 dark:bg-slate-900">
                                 <div className="flex items-center justify-between border-b border-slate-100 pb-3.5 dark:border-slate-800">
                                     <div className="flex items-center gap-2">
                                         <AppIcon name="activity" className="h-4 w-4 text-accent-600 dark:text-accent-400" />
@@ -655,7 +657,7 @@ export default function Dashboard({
                                     </div>
                                     <Link
                                         href="/admin/activity"
-                                        className="text-xs font-semibold text-accent-600 hover:text-accent-700 dark:text-accent-400"
+                                        className="-my-2 px-2 py-2 text-xs font-semibold text-accent-600 hover:text-accent-700 dark:text-accent-400"
                                     >
                                         {t('dashboard.view_all_audit')}
                                     </Link>
@@ -691,7 +693,7 @@ export default function Dashboard({
                         {cards.map((card, i) => (
                             <section
                                 key={card.title ?? `card-${i}`}
-                                className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800/80 dark:bg-slate-900"
+                                className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800/80 dark:bg-slate-900"
                             >
                                 {card.title && (
                                     <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
@@ -744,7 +746,7 @@ export default function Dashboard({
                     {/* Right Column (50%) */}
                     <div className="space-y-6">
                         {/* Widget 5: Quick Action Command Center */}
-                        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800/80 dark:bg-slate-900">
+                        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800/80 dark:bg-slate-900">
                             <div className="flex items-center justify-between border-b border-slate-100 pb-3.5 dark:border-slate-800">
                                 <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
                                     {t('dashboard.quick_actions', undefined, 'Quick Actions')}
@@ -754,29 +756,29 @@ export default function Dashboard({
                                 </span>
                             </div>
 
-                            <div className="mt-4 grid grid-cols-2 gap-2.5">
+                            <div className="mt-4 grid grid-cols-2 gap-2.5 min-[360px]:gap-3">
                                 {quickActions.map((action) => (
                                     <Link
                                         key={action.label}
                                         href={action.href}
-                                        className="group relative flex flex-col justify-between rounded-xl border border-slate-200/80 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent-300 hover:bg-slate-50/60 hover:shadow-xs dark:border-slate-800 dark:hover:border-accent-700 dark:hover:bg-slate-800/50"
+                                        className="group relative flex flex-col justify-between rounded-xl border border-slate-200/80 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent-300 hover:bg-slate-50/60 hover:shadow-xs active:scale-[0.98] dark:border-slate-800 dark:hover:border-accent-700 dark:hover:bg-slate-800/50"
                                     >
                                         <div className="flex items-center justify-between">
                                             <span
-                                                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${action.color} transition-transform group-hover:scale-105`}
+                                                className={`inline-flex h-9 w-9 items-center justify-center rounded-lg ${action.color} transition-transform group-hover:scale-105`}
                                             >
-                                                <AppIcon name={action.icon} className="h-4 w-4" />
+                                                <AppIcon name={action.icon} className="h-4.5 w-4.5" />
                                             </span>
                                             <AppIcon
                                                 name="arrow-right"
                                                 className="h-3 w-3 text-slate-400 opacity-0 transition-opacity group-hover:opacity-100"
                                             />
                                         </div>
-                                        <div className="mt-2.5">
+                                        <div className="mt-3">
                                             <span className="block text-xs font-bold text-slate-900 dark:text-slate-100">
                                                 {action.label}
                                             </span>
-                                            <span className="mt-0.5 block text-[11px] text-slate-500 truncate dark:text-slate-400">
+                                            <span className="mt-0.5 block truncate text-[11px] text-slate-500 dark:text-slate-400">
                                                 {action.desc}
                                             </span>
                                         </div>
@@ -787,7 +789,7 @@ export default function Dashboard({
 
                         {/* Widget 6: Examinations Schedule & Marks Entry */}
                         {upcomingExams && (
-                            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800/80 dark:bg-slate-900">
+                            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800/80 dark:bg-slate-900">
                                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4 dark:border-slate-800">
                                     <div className="flex items-center gap-2.5">
                                         <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400">
@@ -804,7 +806,7 @@ export default function Dashboard({
                                     </div>
                                     <Link
                                         href="/admin/exams"
-                                        className="inline-flex items-center gap-1 text-xs font-semibold text-accent-600 hover:text-accent-700 dark:text-accent-400"
+                                        className="-my-2 inline-flex items-center gap-1 px-2 py-2 text-xs font-semibold text-accent-600 hover:text-accent-700 dark:text-accent-400"
                                     >
                                         {t('dashboard.view_exam_schedules', undefined, 'View All Exams')}
                                         <AppIcon name="arrow-right" className="h-3 w-3" />
@@ -852,11 +854,11 @@ export default function Dashboard({
                                                     </div>
                                                 </div>
 
-                                                <div className="flex items-center gap-2 shrink-0">
+                                                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-2 sm:shrink-0">
                                                     {(role === 'admin' || role === 'teacher' || role === 'headmaster') && (
                                                         <Link
                                                             href={`/admin/exams/${exam.id}/marks`}
-                                                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-accent-400 hover:bg-accent-50/50 hover:text-accent-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-accent-600 dark:hover:bg-accent-950/30"
+                                                            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:border-accent-400 hover:bg-accent-50/50 hover:text-accent-700 active:scale-[0.98] dark:border-slate-700 dark:text-slate-300 dark:hover:border-accent-600 dark:hover:bg-accent-950/30"
                                                         >
                                                             <AppIcon name="pencil" className="h-3.5 w-3.5" />
                                                             {t('dashboard.enter_marks', undefined, 'Marks Entry')}
@@ -864,7 +866,7 @@ export default function Dashboard({
                                                     )}
                                                     <Link
                                                         href={`/admin/results/${exam.id}`}
-                                                        className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                                                        className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-lg bg-slate-100 px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-200 active:scale-[0.98] dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
                                                     >
                                                         {t('exams.tabulation', undefined, 'Tabulation')}
                                                     </Link>
@@ -886,7 +888,7 @@ export default function Dashboard({
 
                         {/* Widget 7: Biometric Attendance Fleet (ZKTeco) */}
                         {zktecoSummary && (role === 'admin' || role === 'headmaster' || role === 'staff') && (
-                            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800/80 dark:bg-slate-900">
+                            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800/80 dark:bg-slate-900">
                                 <div className="flex items-center justify-between border-b border-slate-100 pb-3.5 dark:border-slate-800">
                                     <div className="flex items-center gap-2">
                                         <AppIcon name="server" className="h-4 w-4 text-purple-600 dark:text-purple-400" />
@@ -896,7 +898,7 @@ export default function Dashboard({
                                     </div>
                                     <Link
                                         href="/admin/settings/zkteco"
-                                        className="text-xs font-semibold text-accent-600 hover:text-accent-700 dark:text-accent-400"
+                                        className="-my-2 px-2 py-2 text-xs font-semibold text-accent-600 hover:text-accent-700 dark:text-accent-400"
                                     >
                                         {t('sidebar.settings', undefined, 'Settings')}
                                     </Link>
@@ -968,7 +970,7 @@ export default function Dashboard({
 
                         {/* Widget 8: Communication Broadcast Stats */}
                         {communicationSummary && (role === 'admin' || role === 'headmaster') && (
-                            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800/80 dark:bg-slate-900">
+                            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800/80 dark:bg-slate-900">
                                 <div className="flex items-center justify-between border-b border-slate-100 pb-3.5 dark:border-slate-800">
                                     <div className="flex items-center gap-2">
                                         <AppIcon name="send" className="h-4 w-4 text-sky-600 dark:text-sky-400" />
@@ -978,7 +980,7 @@ export default function Dashboard({
                                     </div>
                                     <Link
                                         href="/admin/communication/messages"
-                                        className="text-xs font-semibold text-accent-600 hover:text-accent-700 dark:text-accent-400"
+                                        className="-my-2 px-2 py-2 text-xs font-semibold text-accent-600 hover:text-accent-700 dark:text-accent-400"
                                     >
                                         {isBangla ? 'বার্তা সম্প্রচার' : 'Broadcast'}
                                     </Link>

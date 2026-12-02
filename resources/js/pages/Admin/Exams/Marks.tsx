@@ -38,6 +38,7 @@ interface Props {
     }[];
     students: StudentRow[];
     marks: Record<string, MarkData>;
+    marksRoutePrefix?: string;
     sidebar: SidebarConfig;
 }
 
@@ -55,7 +56,7 @@ function key(studentId: number, subjectId: number): string {
     return `${studentId}-${subjectId}`;
 }
 
-export default function Marks({ exam, subjects, students, marks, sidebar }: Props) {
+export default function Marks({ exam, subjects, students, marks, marksRoutePrefix = '/admin/exams', sidebar }: Props) {
     const sidebarStack = useSidebarStack();
     useEffect(() => {
         sidebarStack.set(sidebar);
@@ -221,7 +222,7 @@ export default function Marks({ exam, subjects, students, marks, sidebar }: Prop
         }
 
         router.post(
-            `/admin/exams/${exam.id}/marks`,
+            `${marksRoutePrefix}/${exam.id}/marks`,
             { marks: marksPayload },
             {
                 onFinish: () => {
@@ -360,7 +361,7 @@ export default function Marks({ exam, subjects, students, marks, sidebar }: Prop
                 <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div className="flex items-center gap-3">
                         <Link
-                            href="/admin/exams"
+                            href={marksRoutePrefix}
                             className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-xs transition hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                             title="Back to exams"
                         >
@@ -510,7 +511,7 @@ export default function Marks({ exam, subjects, students, marks, sidebar }: Prop
                     <div className="flex flex-col gap-3 border-b border-slate-200/80 p-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
                         <div className="flex flex-1 flex-wrap items-center gap-2.5">
                             {/* Student Search */}
-                            <label className="relative flex min-w-[200px] flex-1 items-center sm:max-w-xs">
+                            <label className="relative flex w-full min-w-0 flex-1 items-center sm:min-w-[200px] sm:max-w-xs">
                                 <AppIcon
                                     name="search"
                                     className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400 dark:text-slate-500"
@@ -597,7 +598,7 @@ export default function Marks({ exam, subjects, students, marks, sidebar }: Prop
                     <div className="relative w-full max-w-full">
                         {/* Shadow indicator on left edge after pinned student column */}
                         {canScrollLeft && (
-                            <div className="pointer-events-none absolute inset-y-0 left-[16.25rem] w-6 bg-gradient-to-r from-black/10 to-transparent z-25 dark:from-black/40" />
+                            <div className="pointer-events-none hidden sm:block absolute inset-y-0 left-[16.25rem] w-6 bg-gradient-to-r from-black/10 to-transparent z-25 dark:from-black/40" />
                         )}
                         {/* Shadow indicator on right edge when more content can be scrolled */}
                         {canScrollRight && (
@@ -618,7 +619,7 @@ export default function Marks({ exam, subjects, students, marks, sidebar }: Prop
                                     {/* Pinned Roll Column Header (spans 2 rows) */}
                                     <th
                                         rowSpan={2}
-                                        className="sticky left-0 top-0 z-40 w-16 min-w-[4.25rem] max-w-[4.25rem] bg-slate-100 dark:bg-slate-900 border-b-2 border-r border-slate-300 dark:border-slate-700 px-3 py-3 text-center text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider"
+                                        className="sm:sticky sm:left-0 top-0 z-40 w-16 min-w-[4.25rem] max-w-[4.25rem] bg-slate-100 dark:bg-slate-900 border-b-2 border-r border-slate-300 dark:border-slate-700 px-3 py-3 text-center text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider"
                                     >
                                         Roll
                                     </th>
@@ -626,7 +627,7 @@ export default function Marks({ exam, subjects, students, marks, sidebar }: Prop
                                     {/* Pinned Student Name Column Header (spans 2 rows) */}
                                     <th
                                         rowSpan={2}
-                                        className="sticky left-[4.25rem] top-0 z-40 w-48 min-w-[12rem] max-w-[12rem] bg-slate-100 dark:bg-slate-900 border-b-2 border-r-2 border-slate-300 dark:border-slate-700 px-4 py-3 text-left text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider shadow-[4px_0_10px_-2px_rgba(0,0,0,0.06)] dark:shadow-[4px_0_10px_-2px_rgba(0,0,0,0.4)]"
+                                        className="sm:sticky sm:left-[4.25rem] top-0 z-40 w-44 min-w-[10.5rem] sm:w-48 sm:min-w-[12rem] sm:max-w-[12rem] bg-slate-100 dark:bg-slate-900 border-b-2 border-r-2 border-slate-300 dark:border-slate-700 px-3 sm:px-4 py-3 text-left text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider sm:shadow-[4px_0_10px_-2px_rgba(0,0,0,0.06)] dark:sm:shadow-[4px_0_10px_-2px_rgba(0,0,0,0.4)]"
                                     >
                                         Student Name
                                     </th>
@@ -703,12 +704,12 @@ export default function Marks({ exam, subjects, students, marks, sidebar }: Prop
                                             }`}
                                         >
                                             {/* Pinned Roll Number */}
-                                            <td className="sticky left-0 z-20 w-16 min-w-[4.25rem] max-w-[4.25rem] bg-white dark:bg-slate-900 px-3 py-3 text-center font-mono text-xs font-semibold text-slate-700 dark:text-slate-200 border-r border-b border-slate-200 dark:border-slate-800 transition-colors duration-150 group-hover:bg-slate-50 dark:group-hover:bg-slate-800">
+                                            <td className="sm:sticky sm:left-0 z-20 w-16 min-w-[4.25rem] max-w-[4.25rem] bg-white dark:bg-slate-900 px-3 py-3 text-center font-mono text-xs font-semibold text-slate-700 dark:text-slate-200 border-r border-b border-slate-200 dark:border-slate-800 transition-colors duration-150 group-hover:bg-slate-50 dark:group-hover:bg-slate-800">
                                                 {student.roll_number || '—'}
                                             </td>
 
                                             {/* Pinned Student Name */}
-                                            <td className="sticky left-[4.25rem] z-20 w-48 min-w-[12rem] max-w-[12rem] bg-white dark:bg-slate-900 px-4 py-3 border-r-2 border-b border-slate-300 dark:border-slate-700 shadow-[4px_0_10px_-2px_rgba(0,0,0,0.06)] dark:shadow-[4px_0_10px_-2px_rgba(0,0,0,0.4)] transition-colors duration-150 group-hover:bg-slate-50 dark:group-hover:bg-slate-800">
+                                            <td className="sm:sticky sm:left-[4.25rem] z-20 w-44 min-w-[10.5rem] sm:w-48 sm:min-w-[12rem] sm:max-w-[12rem] bg-white dark:bg-slate-900 px-3 sm:px-4 py-3 border-r-2 border-b border-slate-300 dark:border-slate-700 sm:shadow-[4px_0_10px_-2px_rgba(0,0,0,0.06)] dark:sm:shadow-[4px_0_10px_-2px_rgba(0,0,0,0.4)] transition-colors duration-150 group-hover:bg-slate-50 dark:group-hover:bg-slate-800">
                                                 <div className="min-w-0">
                                                     <p className="truncate font-semibold text-slate-900 dark:text-slate-100 text-xs sm:text-sm">
                                                         {student.name_en}
@@ -885,7 +886,7 @@ export default function Marks({ exam, subjects, students, marks, sidebar }: Prop
 
                         <div className="flex items-center gap-3">
                             <Link
-                                href="/admin/exams"
+                                href={marksRoutePrefix}
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-slate-100"
                             >
                                 Back to exams

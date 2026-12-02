@@ -2,21 +2,28 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\UserRole;
 use App\Enums\PostType;
+use App\Enums\UserRole;
 use App\Models\AcademicSession;
+use App\Models\ActivityLog;
 use App\Models\AttendanceRecord;
 use App\Models\ClassesAndSection;
 use App\Models\CommunicationLog;
 use App\Models\CommunicationSetting;
 use App\Models\Exam;
 use App\Models\FeeInvoice;
+use App\Models\HomeworkAssignment;
 use App\Models\Institution;
+use App\Models\LeaveRequest;
 use App\Models\Post;
+use App\Models\QuestionPaper;
+use App\Models\SchoolHoliday;
 use App\Models\Student;
 use App\Models\Syllabus;
+use App\Models\SystemSetting;
 use App\Models\Teacher;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Models\ZktecoDevice;
 use App\Services\FeeService;
 use App\Services\ResultService;
@@ -50,8 +57,8 @@ class DashboardController extends Controller
 
         $users = User::query()
             ->select(['id', 'name', 'email', 'phone', 'role', 'is_active', 'created_at'])
-            ->orderBy('created_at', 'desc')
-            ->limit(50)
+            ->orderByDesc('created_at')
+            ->limit(200)
             ->get()
             ->map(fn (User $u) => [
                 'id' => $u->id,
@@ -65,6 +72,11 @@ class DashboardController extends Controller
 
         return Inertia::render('Admin/Users', [
             'users' => $users,
+            'currentUserId' => $request->user()->id,
+            'roles' => collect(UserRole::cases())->map(fn (UserRole $r) => [
+                'value' => $r->value,
+                'label' => $r->title(),
+            ])->all(),
             'sidebar' => $this->adminSidebar(),
         ]);
     }
@@ -73,15 +85,28 @@ class DashboardController extends Controller
     {
         abort_unless($request->user()?->role === UserRole::ADMIN, 403);
 
+        $institutionId = Institution::query()->orderBy('id')->value('id');
+
+        $entries = $institutionId
+            ? ActivityLog::query()
+                ->where('institution_id', $institutionId)
+                ->latest('created_at')
+                ->limit(100)
+                ->get()
+                ->map(fn (ActivityLog $log) => [
+                    'id' => $log->id,
+                    'actor' => $log->actor_name,
+                    'action' => $log->action,
+                    'target' => $log->target ?: 'System',
+                    'time' => $log->created_at?->diffForHumans() ?? 'Just now',
+                    'timestamp' => $log->created_at?->toDateTimeString(),
+                    'ip' => $log->ip_address ?: '—',
+                ])
+            : collect();
+
         return Inertia::render('Admin/Activity', [
             'sidebar' => $this->adminSidebar(),
-            'entries' => [
-                ['actor' => 'Admin', 'action' => 'updated settings', 'target' => 'System', 'time' => '2 minutes ago', 'ip' => '127.0.0.1'],
-                ['actor' => 'Admin', 'action' => 'created user', 'target' => 'staff@example.com', 'time' => '1 hour ago', 'ip' => '127.0.0.1'],
-                ['actor' => 'Headmaster', 'action' => 'logged in', 'target' => 'Web', 'time' => '3 hours ago', 'ip' => '10.0.0.4'],
-                ['actor' => 'Teacher', 'action' => 'submitted grades', 'target' => 'Class 9A', 'time' => '5 hours ago', 'ip' => '10.0.0.7'],
-                ['actor' => 'Admin', 'action' => 'disabled user', 'target' => 'old@example.com', 'time' => 'Yesterday', 'ip' => '127.0.0.1'],
-            ],
+            'entries' => $entries,
         ]);
     }
 
@@ -89,27 +114,13 @@ class DashboardController extends Controller
     {
         abort_unless($request->user()?->role === UserRole::ADMIN, 403);
 
+        $institution = Institution::current();
+
         return Inertia::render('Admin/Settings', [
             'sidebar' => $this->adminSidebar(),
-            'school' => Institution::current()->toAdminArray(),
-            'commSettings' => CommunicationSetting::current(),
-            'groups' => [
-                [
-                    'title' => 'General',
-                    'fields' => [
-                        ['key' => 'app_name', 'label' => 'Application name', 'value' => 'SMS App', 'type' => 'text'],
-                        ['key' => 'support_email', 'label' => 'Support email', 'value' => 'support@example.com', 'type' => 'email'],
-                        ['key' => 'timezone', 'label' => 'Default timezone', 'value' => 'UTC', 'type' => 'text'],
-                    ],
-                ],
-                [
-                    'title' => 'Notifications',
-                    'fields' => [
-                        ['key' => 'notify_signup', 'label' => 'Email on new sign-up', 'value' => true, 'type' => 'toggle'],
-                        ['key' => 'notify_payment', 'label' => 'Email on payment events', 'value' => false, 'type' => 'toggle'],
-                    ],
-                ],
-            ],
+            'school' => $institution->toAdminArray(),
+            'commSettings' => CommunicationSetting::current()->toSafeArray(),
+            'groups' => SystemSetting::allGrouped($institution->id),
         ]);
     }
 
@@ -118,14 +129,34 @@ class DashboardController extends Controller
         $user = $request->user();
         abort_unless($user, 403);
 
+        $institutionId = Institution::query()->orderBy('id')->value('id');
+
+        $items = $institutionId
+            ? UserNotification::query()
+                ->where('institution_id', $institutionId)
+                ->forUser($user)
+                ->latest('created_at')
+                ->limit(50)
+                ->get()
+                ->map(fn (UserNotification $n) => [
+                    'id' => $n->id,
+                    'title' => $n->title,
+                    'body' => $n->body,
+                    'time' => $n->created_at?->diffForHumans() ?? 'Just now',
+                    'level' => match ($n->category) {
+                        'leave' => 'warning',
+                        'examination' => 'success',
+                        'alert' => 'danger',
+                        default => 'info',
+                    },
+                    'read' => $n->read_at !== null,
+                    'link_url' => $n->link_url,
+                ])
+            : collect();
+
         return Inertia::render('Admin/Notifications', [
-            'sidebar' => $this->adminSidebar(),
-            'items' => [
-                ['id' => 1, 'title' => 'System update available', 'body' => 'Version 1.2.0 is ready to install.', 'time' => '2 minutes ago', 'level' => 'info', 'read' => false],
-                ['id' => 2, 'title' => 'New user signed up', 'body' => 'staff@example.com just created an account.', 'time' => '1 hour ago', 'level' => 'success', 'read' => false],
-                ['id' => 3, 'title' => 'Disk usage at 80%', 'body' => 'Free up space on the primary volume.', 'time' => '5 hours ago', 'level' => 'warning', 'read' => true],
-                ['id' => 4, 'title' => 'Failed login attempts', 'body' => '5 failed logins from 203.0.113.42 in the last hour.', 'time' => 'Yesterday', 'level' => 'danger', 'read' => true],
-            ],
+            'sidebar' => $this->fullSidebar($user->role?->value ?? 'admin'),
+            'items' => $items,
         ]);
     }
 
@@ -134,14 +165,37 @@ class DashboardController extends Controller
      */
     protected function adminData(User $user): array
     {
-        $totalStudents = Student::query()->count();
-        $totalTeachers = Teacher::query()->count();
+        $totalStudents = Student::query()->where('is_active', true)->count();
+        $totalTeachers = Teacher::query()->where('is_active', true)->count();
         $totalClasses = ClassesAndSection::query()->count();
-        $totalUsers = User::query()->count();
 
         $attendanceSummary = $this->getAttendanceSummary();
         $financeSummary = $this->getFinanceSummary();
         $zktecoSummary = $this->getZktecoSummary();
+        $institutionId = Institution::query()->orderBy('id')->value('id');
+
+        $recentActivity = $institutionId
+            ? ActivityLog::query()
+                ->where('institution_id', $institutionId)
+                ->latest('created_at')
+                ->limit(8)
+                ->get()
+                ->map(fn (ActivityLog $a) => [
+                    'actor' => $a->actor_name,
+                    'action' => $a->action,
+                    'target' => $a->target ?: 'System',
+                    'time' => $a->created_at?->diffForHumans() ?? 'Recently',
+                ])
+                ->all()
+            : [];
+
+        $unreadNotifications = $institutionId
+            ? UserNotification::query()
+                ->where('institution_id', $institutionId)
+                ->forUser($user)
+                ->whereNull('read_at')
+                ->count()
+            : 0;
 
         return [
             'role' => 'admin',
@@ -153,9 +207,18 @@ class DashboardController extends Controller
                 ['label' => 'Attendance today', 'value' => $attendanceSummary['marked_today'] > 0 ? $attendanceSummary['rate'].'%' : 'Pending', 'icon' => 'check-circle', 'tone' => 'default', 'href' => '/admin/attendance'],
                 ['label' => 'Classes & Sections', 'value' => $totalClasses, 'icon' => 'book-open', 'tone' => 'default', 'href' => '/admin/classes-and-sections'],
             ],
-            'cards' => [],
+            'cards' => [
+                [
+                    'title' => 'Academic & Exam Workflow',
+                    'items' => [
+                        ['label' => 'Pending question papers', 'value' => QuestionPaper::query()->where('status', 'submitted')->count().' awaiting review', 'status' => 'warn'],
+                        ['label' => 'Pending leave requests', 'value' => LeaveRequest::query()->where('status', 'pending')->count().' pending', 'status' => 'ok'],
+                        ['label' => 'Weekly off days', 'value' => 'Friday & Saturday', 'status' => 'ok'],
+                    ],
+                ],
+            ],
             'sidebar' => $this->adminSidebar(),
-            'notificationCount' => 2,
+            'notificationCount' => $unreadNotifications,
             'attendanceSummary' => $attendanceSummary,
             'financeSummary' => $financeSummary,
             'upcomingExams' => $this->getUpcomingExams(),
@@ -163,12 +226,7 @@ class DashboardController extends Controller
             'zktecoSummary' => $zktecoSummary,
             'communicationSummary' => $this->getCommunicationSummary(),
             'schoolInfo' => $this->getSchoolInfo(),
-            'recentActivity' => [
-                ['actor' => 'Class Teacher', 'action' => 'submitted attendance for', 'target' => 'Class 10-A', 'time' => '15 minutes ago'],
-                ['actor' => 'Accounts Office', 'action' => 'issued tuition fees for', 'target' => 'Monthly Session', 'time' => '1 hour ago'],
-                ['actor' => 'Exam Controller', 'action' => 'recorded grades for', 'target' => 'Terminal Exam', 'time' => '2 hours ago'],
-                ['actor' => 'Notice Board', 'action' => 'published announcement for', 'target' => 'Annual Sports Day', 'time' => '4 hours ago'],
-            ],
+            'recentActivity' => $recentActivity,
         ];
     }
 
@@ -177,24 +235,33 @@ class DashboardController extends Controller
      */
     protected function headmasterData(User $user): array
     {
-        $totalStudents = Student::query()->count();
-        $totalTeachers = Teacher::query()->count();
+        $totalStudents = Student::query()->where('is_active', true)->count();
+        $totalTeachers = Teacher::query()->where('is_active', true)->count();
         $totalClasses = ClassesAndSection::query()->count();
         $attendanceSummary = $this->getAttendanceSummary();
+        $institutionId = Institution::query()->orderBy('id')->value('id');
 
         return [
             'role' => 'headmaster',
             'title' => 'School overview',
-            'subtitle' => 'Track academic performance, staff, and key metrics across the school.',
+            'subtitle' => 'Track academic performance, question paper approvals, leaves, and school metrics.',
             'stats' => [
                 ['label' => 'Total students', 'value' => $totalStudents, 'icon' => 'graduation-cap', 'tone' => 'default', 'href' => '/admin/students'],
                 ['label' => 'Teaching staff', 'value' => $totalTeachers, 'icon' => 'briefcase', 'tone' => 'default', 'href' => '/admin/teachers'],
-                ['label' => 'Attendance today', 'value' => $attendanceSummary['marked_today'] > 0 ? $attendanceSummary['rate'].'%' : 'Pending', 'icon' => 'check-circle', 'tone' => 'default', 'href' => '/admin/attendance'],
-                ['label' => 'Classes & Sections', 'value' => $totalClasses, 'icon' => 'book-open', 'tone' => 'default', 'href' => '/admin/classes-and-sections'],
+                ['label' => 'Question papers due', 'value' => QuestionPaper::query()->where('status', 'submitted')->count(), 'icon' => 'pencil', 'tone' => 'warning', 'href' => '/admin/question-papers'],
+                ['label' => 'Pending leaves', 'value' => LeaveRequest::query()->where('status', 'pending')->count(), 'icon' => 'calendar', 'tone' => 'default', 'href' => '/admin/leaves'],
             ],
-            'cards' => [],
+            'cards' => [
+                [
+                    'title' => 'Quick Academic Controls',
+                    'items' => [
+                        ['label' => 'Attendance today', 'value' => $attendanceSummary['marked_today'] > 0 ? $attendanceSummary['rate'].'%' : 'Pending', 'status' => $attendanceSummary['marked_today'] > 0 ? 'good' : 'warn'],
+                        ['label' => 'Classes & Sections', 'value' => (string) $totalClasses, 'status' => 'ok'],
+                    ],
+                ],
+            ],
             'sidebar' => $this->roleSidebar('headmaster'),
-            'notificationCount' => 0,
+            'notificationCount' => $institutionId ? UserNotification::query()->where('institution_id', $institutionId)->forUser($user)->whereNull('read_at')->count() : 0,
             'attendanceSummary' => $attendanceSummary,
             'financeSummary' => $this->getFinanceSummary(),
             'upcomingExams' => $this->getUpcomingExams(),
@@ -210,31 +277,34 @@ class DashboardController extends Controller
      */
     protected function teacherData(User $user): array
     {
-        $totalStudents = Student::query()->count();
+        $totalStudents = Student::query()->where('is_active', true)->count();
         $totalClasses = ClassesAndSection::query()->count();
         $attendanceSummary = $this->getAttendanceSummary();
+        $myQuestionsCount = QuestionPaper::query()->where('submitted_by', $user->id)->count();
+        $myHomeworkCount = HomeworkAssignment::query()->where('created_by', $user->id)->count();
 
         return [
             'role' => 'teacher',
             'title' => 'Your academic desk',
-            'subtitle' => 'Manage attendance, grades, and lessons for your classes.',
+            'subtitle' => 'Take attendance, submit & print exam question papers, enter marks, and view routine.',
             'stats' => [
-                ['label' => 'Classes', 'value' => $totalClasses, 'icon' => 'book-open', 'tone' => 'accent', 'href' => '/admin/classes-and-sections'],
-                ['label' => 'Students', 'value' => $totalStudents, 'icon' => 'users', 'tone' => 'success', 'href' => '/admin/students'],
-                ['label' => 'Today attendance', 'value' => $attendanceSummary['marked_today'] > 0 ? $attendanceSummary['rate'].'%' : 'Pending', 'icon' => 'check', 'tone' => 'warning', 'href' => '/admin/attendance'],
-                ['label' => 'Open notices', 'value' => Post::query()->ofType(PostType::NOTICE)->published()->count(), 'icon' => 'megaphone', 'href' => '/notices'],
+                ['label' => 'My Question Papers', 'value' => $myQuestionsCount, 'icon' => 'pencil', 'tone' => 'accent', 'href' => '/teacher/questions'],
+                ['label' => 'Students', 'value' => $totalStudents, 'icon' => 'users', 'tone' => 'success'],
+                ['label' => 'Today attendance', 'value' => $attendanceSummary['marked_today'] > 0 ? $attendanceSummary['rate'].'%' : 'Take Now', 'icon' => 'check', 'tone' => 'warning', 'href' => '/teacher/attendance'],
+                ['label' => 'Homework Posted', 'value' => $myHomeworkCount, 'icon' => 'book-open', 'href' => '/teacher/homework'],
             ],
             'cards' => [
                 [
                     'title' => "Today's summary",
                     'items' => [
                         ['label' => 'Attendance status', 'value' => $attendanceSummary['marked_today'] > 0 ? $attendanceSummary['present'].' Present' : 'Attendance pending', 'status' => $attendanceSummary['marked_today'] > 0 ? 'good' : 'warn'],
+                        ['label' => 'Exam question papers', 'value' => QuestionPaper::query()->where('submitted_by', $user->id)->where('status', 'approved')->count().' approved for print', 'status' => 'ok'],
                         ['label' => 'Academic session', 'value' => $this->getSchoolInfo()['session'], 'status' => 'ok'],
                     ],
                 ],
             ],
             'sidebar' => $this->roleSidebar('teacher'),
-            'notificationCount' => 0,
+            'notificationCount' => UserNotification::query()->forUser($user)->whereNull('read_at')->count(),
             'attendanceSummary' => $attendanceSummary,
             'upcomingExams' => $this->getUpcomingExams(),
             'recentNotices' => $this->getRecentNotices(),
@@ -429,9 +499,11 @@ class DashboardController extends Controller
     protected function getFinanceSummary(): array
     {
         $totalInvoiced = (float) FeeInvoice::query()->sum('amount');
+        $totalDiscount = (float) FeeInvoice::query()->sum('discount_amount');
         $totalCollected = (float) FeeInvoice::query()->sum('paid_amount');
-        $totalDue = max(0, $totalInvoiced - $totalCollected);
-        $rate = $totalInvoiced > 0 ? round(($totalCollected / $totalInvoiced) * 100, 1) : 0;
+        $totalDue = max(0, $totalInvoiced - $totalDiscount - $totalCollected);
+        $netInvoiced = max(0, $totalInvoiced - $totalDiscount);
+        $rate = $netInvoiced > 0 ? round(($totalCollected / $netInvoiced) * 100, 1) : 0;
 
         return [
             'total_invoiced' => $totalInvoiced,
@@ -583,11 +655,29 @@ class DashboardController extends Controller
             ],
         ];
 
+        if ($role === 'teacher') {
+            $groups[] = [
+                'title' => __('ui.sidebar.teacher_desk'),
+                'items' => [
+                    ['label' => __('ui.sidebar.take_attendance'), 'href' => '/teacher/attendance', 'match' => 'teacher/attendance', 'icon' => 'check'],
+                    ['label' => __('ui.sidebar.exam_marks'), 'href' => '/teacher/exams', 'match' => 'teacher/exams', 'icon' => 'sparkles'],
+                    ['label' => __('ui.sidebar.question_papers'), 'href' => '/teacher/questions', 'match' => 'teacher/questions', 'icon' => 'pencil'],
+                    ['label' => __('ui.sidebar.my_routine'), 'href' => '/teacher/routine', 'match' => 'teacher/routine', 'icon' => 'calendar'],
+                    ['label' => __('ui.sidebar.homework'), 'href' => '/teacher/homework', 'match' => 'teacher/homework', 'icon' => 'book-open'],
+                    ['label' => __('ui.sidebar.leave_requests'), 'href' => '/teacher/leaves', 'match' => 'teacher/leaves', 'icon' => 'list'],
+                ],
+            ];
+        }
+
         if ($role === 'student') {
             $groups[] = [
                 'title' => __('ui.sidebar.my_academics'),
                 'items' => [
                     ['label' => __('ui.sidebar.my_results'), 'href' => '/student/results', 'match' => 'student/results', 'icon' => 'sparkles'],
+                    ['label' => __('ui.sidebar.admit_cards'), 'href' => '/student/admit-cards', 'match' => 'student/admit-cards', 'icon' => 'graduation-cap'],
+                    ['label' => __('ui.sidebar.class_routine'), 'href' => '/student/routine', 'match' => 'student/routine', 'icon' => 'calendar'],
+                    ['label' => __('ui.sidebar.homework'), 'href' => '/student/homework', 'match' => 'student/homework', 'icon' => 'book-open'],
+                    ['label' => __('ui.sidebar.leave_requests'), 'href' => '/student/leaves', 'match' => 'student/leaves', 'icon' => 'list'],
                 ],
             ];
         }
@@ -597,9 +687,21 @@ class DashboardController extends Controller
                 'title' => __('ui.sidebar.children'),
                 'items' => [
                     ['label' => __('ui.sidebar.results'), 'href' => '/parent/results', 'match' => 'parent/results', 'icon' => 'sparkles'],
+                    ['label' => __('ui.sidebar.admit_cards'), 'href' => '/parent/admit-cards', 'match' => 'parent/admit-cards', 'icon' => 'graduation-cap'],
                     ['label' => __('ui.sidebar.fees'), 'href' => '/parent/fees', 'match' => 'parent/fees', 'icon' => 'wallet'],
+                    ['label' => __('ui.sidebar.class_routine'), 'href' => '/parent/routine', 'match' => 'parent/routine', 'icon' => 'calendar'],
+                    ['label' => __('ui.sidebar.homework'), 'href' => '/parent/homework', 'match' => 'parent/homework', 'icon' => 'book-open'],
+                    ['label' => __('ui.sidebar.leave_requests'), 'href' => '/parent/leaves', 'match' => 'parent/leaves', 'icon' => 'list'],
                 ],
             ];
+        }
+
+        $unreadBadge = 0;
+        try {
+            if ($authUser = request()?->user()) {
+                $unreadBadge = UserNotification::query()->forUser($authUser)->whereNull('read_at')->count();
+            }
+        } catch (\Throwable) {
         }
 
         return [
@@ -609,13 +711,17 @@ class DashboardController extends Controller
                 'items' => [
                     ['label' => __('ui.sidebar.academic_sessions'), 'href' => '/admin/academic-sessions', 'match' => 'admin/academic-sessions', 'icon' => 'calendar'],
                     ['label' => __('ui.sidebar.classes_sections'), 'href' => '/admin/classes-and-sections', 'match' => 'admin/classes-and-sections', 'icon' => 'grid'],
+                    ['label' => __('ui.sidebar.class_routine'), 'href' => '/admin/routines', 'match' => 'admin/routines', 'icon' => 'calendar'],
+                    ['label' => __('ui.sidebar.holidays'), 'href' => '/admin/holidays', 'match' => 'admin/holidays', 'icon' => 'calendar'],
                 ],
             ],
             [
                 'title' => __('ui.sidebar.people'),
                 'items' => [
+                    ['label' => __('ui.sidebar.admissions'), 'href' => '/admin/admissions', 'match' => 'admin/admissions', 'icon' => 'graduation-cap'],
                     ['label' => __('ui.sidebar.students'), 'href' => '/admin/students', 'match' => 'admin/students', 'icon' => 'graduation-cap'],
                     ['label' => __('ui.sidebar.teachers'), 'href' => '/admin/teachers', 'match' => 'admin/teachers', 'icon' => 'briefcase'],
+                    ['label' => __('ui.sidebar.leave_requests'), 'href' => '/admin/leaves', 'match' => 'admin/leaves', 'icon' => 'list'],
                     ['label' => __('ui.sidebar.users'), 'href' => '/admin/users', 'match' => 'admin/users', 'icon' => 'users'],
                 ],
             ],
@@ -624,8 +730,14 @@ class DashboardController extends Controller
                 'items' => [
                     ['label' => __('ui.sidebar.subjects'), 'href' => '/admin/subjects', 'match' => 'admin/subjects', 'icon' => 'book-open'],
                     ['label' => __('ui.sidebar.syllabus'), 'href' => '/admin/syllabus', 'match' => 'admin/syllabus', 'icon' => 'list'],
+                    ['label' => __('ui.sidebar.homework'), 'href' => '/admin/homework', 'match' => 'admin/homework', 'icon' => 'book-open'],
                     ['label' => __('ui.sidebar.exams'), 'href' => '/admin/exams', 'match' => 'admin/exams', 'icon' => 'sparkles'],
+                    ['label' => __('ui.sidebar.exam_schedules'), 'href' => '/admin/exams/schedules', 'match' => 'admin/exams/schedules', 'icon' => 'calendar'],
+                    ['label' => __('ui.sidebar.admit_cards'), 'href' => '/admin/admit-cards', 'match' => 'admin/admit-cards', 'icon' => 'graduation-cap'],
+                    ['label' => __('ui.sidebar.question_papers'), 'href' => '/admin/question-papers', 'match' => 'admin/question-papers', 'icon' => 'pencil'],
                     ['label' => __('ui.sidebar.results'), 'href' => '/admin/results', 'match' => 'admin/results', 'icon' => 'graduation-cap'],
+                    ['label' => __('ui.sidebar.certificates'), 'href' => '/admin/certificates', 'match' => 'admin/certificates', 'icon' => 'graduation-cap'],
+                    ['label' => __('ui.sidebar.document_templates'), 'href' => '/admin/templates', 'match' => 'admin/templates', 'icon' => 'layers'],
                     ['label' => __('ui.sidebar.fee_structures'), 'href' => '/admin/fees/structures', 'match' => 'admin/fees/structures', 'icon' => 'wallet'],
                     ['label' => __('ui.sidebar.fee_invoices'), 'href' => '/admin/fees/invoices', 'match' => 'admin/fees/invoices', 'icon' => 'list'],
                     ['label' => __('ui.sidebar.attendance'), 'href' => '/admin/attendance', 'match' => 'admin/attendance', 'icon' => 'check'],
@@ -644,7 +756,7 @@ class DashboardController extends Controller
                 'title' => __('ui.sidebar.system'),
                 'items' => [
                     ['label' => __('ui.sidebar.activity_log'), 'href' => '/admin/activity', 'match' => 'admin/activity', 'icon' => 'activity'],
-                    ['label' => __('ui.sidebar.notifications'), 'href' => '/admin/notifications', 'match' => 'admin/notifications', 'icon' => 'bell', 'badge' => 2],
+                    ['label' => __('ui.sidebar.notifications'), 'href' => '/notifications', 'match' => 'notifications', 'icon' => 'bell', 'badge' => $unreadBadge > 0 ? $unreadBadge : null],
                     ['label' => __('ui.sidebar.settings'), 'href' => '/admin/settings', 'match' => 'admin/settings', 'icon' => 'settings'],
                 ],
             ],

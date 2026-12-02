@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Head } from '@inertiajs/react';
 import DashboardLayout from '@/layouts/DashboardLayout';
+import type { DocumentTemplateConfig } from '@/components/DocumentTemplateTypes';
 import ReportCard, { type Report } from '@/components/ReportCard';
 import { useSidebarStack } from '@/composables/useNavStack';
 import { useI18n } from '@/composables/useI18n';
@@ -8,6 +9,7 @@ import type { SidebarConfig } from '@/types/sidebar';
 
 interface ParentResultsShowProps {
     report: Report;
+    template?: DocumentTemplateConfig;
     backHref: string;
     pdfHref: string;
     sidebar: SidebarConfig;
@@ -15,6 +17,7 @@ interface ParentResultsShowProps {
 
 export default function ParentResultsShow({
     report,
+    template,
     backHref,
     pdfHref,
     sidebar,
@@ -32,6 +35,7 @@ export default function ParentResultsShow({
             <Head title={`${t('results.sheet')} - ${bi(report.student.name_en, report.student.name_bn)}`} />
             <ReportCard
                 report={report}
+                template={template}
                 backHref={backHref}
                 pdfHref={pdfHref}
             />

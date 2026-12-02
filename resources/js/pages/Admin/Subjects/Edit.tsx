@@ -16,6 +16,12 @@ interface Props {
         subject_type: string;
         full_marks: number;
         pass_marks: number;
+        written_full_marks?: number | string | null;
+        written_pass_marks?: number | string | null;
+        mcq_full_marks?: number | string | null;
+        mcq_pass_marks?: number | string | null;
+        practical_full_marks?: number | string | null;
+        practical_pass_marks?: number | string | null;
         is_active: boolean;
         institution_id: number;
     };
@@ -49,6 +55,12 @@ export default function SubjectsEdit({
         subject_type: subject.subject_type,
         full_marks: subject.full_marks,
         pass_marks: subject.pass_marks,
+        written_full_marks: subject.written_full_marks ?? '',
+        written_pass_marks: subject.written_pass_marks ?? '',
+        mcq_full_marks: subject.mcq_full_marks ?? '',
+        mcq_pass_marks: subject.mcq_pass_marks ?? '',
+        practical_full_marks: subject.practical_full_marks ?? '',
+        practical_pass_marks: subject.practical_pass_marks ?? '',
         is_active: subject.is_active,
     });
 
@@ -67,6 +79,12 @@ export default function SubjectsEdit({
                 subject_type: form.subject_type,
                 full_marks: Number(form.full_marks),
                 pass_marks: Number(form.pass_marks),
+                written_full_marks: form.written_full_marks !== '' ? Number(form.written_full_marks) : null,
+                written_pass_marks: form.written_pass_marks !== '' ? Number(form.written_pass_marks) : null,
+                mcq_full_marks: form.mcq_full_marks !== '' ? Number(form.mcq_full_marks) : null,
+                mcq_pass_marks: form.mcq_pass_marks !== '' ? Number(form.mcq_pass_marks) : null,
+                practical_full_marks: form.practical_full_marks !== '' ? Number(form.practical_full_marks) : null,
+                practical_pass_marks: form.practical_pass_marks !== '' ? Number(form.practical_pass_marks) : null,
                 is_active: form.is_active,
             },
             {
@@ -347,6 +365,63 @@ export default function SubjectsEdit({
                                         {errors.pass_marks}
                                     </p>
                                 )}
+                            </div>
+
+                            <div className="sm:col-span-2 grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-3 dark:border-slate-800 dark:bg-slate-950/40">
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-500">Written / CQ Full</label>
+                                    <input
+                                        type="number"
+                                        value={form.written_full_marks}
+                                        onChange={(e) => setForm({ ...form, written_full_marks: e.target.value })}
+                                        className="mt-1 h-8 w-full rounded border border-slate-300 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-500">Written / CQ Pass</label>
+                                    <input
+                                        type="number"
+                                        value={form.written_pass_marks}
+                                        onChange={(e) => setForm({ ...form, written_pass_marks: e.target.value })}
+                                        className="mt-1 h-8 w-full rounded border border-slate-300 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-500">MCQ Full</label>
+                                    <input
+                                        type="number"
+                                        value={form.mcq_full_marks}
+                                        onChange={(e) => setForm({ ...form, mcq_full_marks: e.target.value })}
+                                        className="mt-1 h-8 w-full rounded border border-slate-300 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-500">MCQ Pass</label>
+                                    <input
+                                        type="number"
+                                        value={form.mcq_pass_marks}
+                                        onChange={(e) => setForm({ ...form, mcq_pass_marks: e.target.value })}
+                                        className="mt-1 h-8 w-full rounded border border-slate-300 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-500">Practical Full</label>
+                                    <input
+                                        type="number"
+                                        value={form.practical_full_marks}
+                                        onChange={(e) => setForm({ ...form, practical_full_marks: e.target.value })}
+                                        className="mt-1 h-8 w-full rounded border border-slate-300 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-500">Practical Pass</label>
+                                    <input
+                                        type="number"
+                                        value={form.practical_pass_marks}
+                                        onChange={(e) => setForm({ ...form, practical_pass_marks: e.target.value })}
+                                        className="mt-1 h-8 w-full rounded border border-slate-300 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+                                    />
+                                </div>
                             </div>
 
                             <div className="flex items-center gap-3">

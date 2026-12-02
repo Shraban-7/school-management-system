@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Attributes\Guarded;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -11,13 +10,10 @@ class CommunicationTemplate extends Model
     protected $guarded = [];
     protected $table = 'communication_templates';
 
-    protected function casts(): array
-    {
-        return [
-            'is_system' => 'boolean',
-            'is_active' => 'boolean',
-        ];
-    }
+    protected $casts = [
+        'is_system' => 'boolean',
+        'is_active' => 'boolean',
+    ];
 
     public function institution(): BelongsTo
     {

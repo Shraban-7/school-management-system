@@ -3,22 +3,19 @@
 namespace App\Models;
 
 use App\Enums\FeeType;
-use Illuminate\Database\Eloquent\Attributes\Guarded;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Guarded(['*'])]
 class FeeStructure extends Model
 {
-    protected function casts(): array
-    {
-        return [
-            'fee_type' => FeeType::class,
-            'amount' => 'decimal:2',
-            'is_active' => 'boolean',
-        ];
-    }
+    protected $guarded = ['*'];
+
+    protected $casts = [
+        'fee_type' => FeeType::class,
+        'amount' => 'decimal:2',
+        'is_active' => 'boolean',
+    ];
 
     public function institution(): BelongsTo
     {

@@ -17,7 +17,8 @@ class StudentController extends Controller
     {
         $students = Student::query()
             ->with('institution:id,name_en', 'academicSession:id,session_name', 'class:id,class_level,section_name')
-            ->orderBy('created_at', 'desc')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->paginate(15)
             ->through(fn (Student $s) => [
                 'id' => $s->id,
@@ -29,6 +30,8 @@ class StudentController extends Controller
                 'section_name' => $s->class?->section_name,
                 'session_name' => $s->academicSession?->session_name,
                 'institution_name' => $s->institution?->name_en,
+                'photo' => $s->photoUrl(),
+                'photo_url' => $s->photoUrl(),
                 'is_active' => (bool) $s->is_active,
                 'created_at' => $s->created_at?->toDateString(),
             ]);
@@ -67,13 +70,32 @@ class StudentController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $institutionId = Institution::current()->id;
+        $sessionId = (int) $request->input('session_id');
+        $classId = (int) $request->input('class_id');
+
+        $phoneRule = fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
+            if (filled($value) && ! \App\Helpers\BangladeshPhone::isValid((string) $value)) {
+                $fail('Please enter a valid Bangladesh mobile number (e.g. 017XXXXXXXX).');
+            }
+        };
+
         $validated = $request->validate([
             'name_en' => ['required', 'string', 'max:255'],
             'name_bn' => ['required', 'string'],
-            'gender' => ['required'],
+            'gender' => ['required', 'in:male,female,other'],
             'session_id' => ['required', 'exists:academic_sessions,id'],
             'class_id' => ['required', 'exists:classes_and_sections,id'],
-            'roll_number' => ['required', 'string', 'max:20'],
+            'roll_number' => [
+                'required',
+                'string',
+                'max:20',
+                \Illuminate\Validation\Rule::unique('students', 'roll_number')
+                    ->where(fn ($q) => $q
+                        ->where('institution_id', $institutionId)
+                        ->where('session_id', $sessionId)
+                        ->where('class_id', $classId)),
+            ],
             'date_of_birth' => ['nullable', 'date'],
             'blood_group' => ['nullable', 'string'],
             'religion' => ['nullable', 'string'],
@@ -82,16 +104,16 @@ class StudentController extends Controller
             'father_name_en' => ['nullable', 'string'],
             'father_name_bn' => ['nullable', 'string'],
             'father_nid' => ['nullable', 'string'],
-            'father_phone' => ['nullable', 'string'],
+            'father_phone' => ['nullable', 'string', $phoneRule()],
             'father_occupation' => ['nullable', 'string'],
             'mother_name_en' => ['nullable', 'string'],
             'mother_name_bn' => ['nullable', 'string'],
             'mother_nid' => ['nullable', 'string'],
-            'mother_phone' => ['nullable', 'string'],
+            'mother_phone' => ['nullable', 'string', $phoneRule()],
             'mother_occupation' => ['nullable', 'string'],
             'guardian_name' => ['nullable', 'string'],
             'guardian_relation' => ['nullable', 'string'],
-            'guardian_phone' => ['nullable', 'string'],
+            'guardian_phone' => ['nullable', 'string', $phoneRule()],
             'guardian_address' => ['nullable', 'string'],
             'present_address' => ['nullable', 'string'],
             'permanent_address' => ['nullable', 'string'],
@@ -99,12 +121,29 @@ class StudentController extends Controller
             'previous_class' => ['nullable', 'string'],
             'previous_gpa' => ['nullable', 'numeric', 'min:0', 'max:5'],
             'academic_year' => ['nullable', 'string'],
+            'student_uid' => ['nullable', 'string', 'max:40'],
+            'board_roll' => ['nullable', 'string', 'max:40'],
+            'board_registration_no' => ['nullable', 'string', 'max:40'],
+            'stipend_eligible' => ['boolean'],
+            'photo' => ['nullable', 'image', 'max:2048'],
             'is_active' => ['boolean'],
         ]);
 
-        $validated['institution_id'] = Institution::current()->id;
+        $validated['institution_id'] = $institutionId;
+        unset($validated['photo']);
 
-        (new Student)->forceFill($validated)->save();
+        if ($request->hasFile('photo')) {
+            $validated['photo_path'] = $request->file('photo')->store('students/photos', 'public');
+        }
+
+        $student = new Student;
+        $student->forceFill($validated)->save();
+
+        if (! filled($student->student_uid)) {
+            $student->forceFill([
+                'student_uid' => sprintf('STU-%s-%04d', now()->format('Y'), $student->id),
+            ])->save();
+        }
 
         return to_route('admin.students.index')
             ->with('flash.message', 'Student created successfully.');
@@ -122,6 +161,11 @@ class StudentController extends Controller
                 'session_id' => $student->session_id,
                 'class_id' => $student->class_id,
                 'roll_number' => $student->roll_number,
+                'student_uid' => $student->student_uid ?: sprintf('STU-%s-%04d', now()->format('Y'), $student->id),
+                'photo_url' => $student->photoUrl(),
+                'board_roll' => $student->board_roll,
+                'board_registration_no' => $student->board_registration_no,
+                'stipend_eligible' => (bool) $student->stipend_eligible,
                 'name_en' => $student->name_en,
                 'name_bn' => $student->name_bn,
                 'date_of_birth' => $student->date_of_birth?->toDateString(),
@@ -188,6 +232,11 @@ class StudentController extends Controller
                 'session_id' => $student->session_id,
                 'class_id' => $student->class_id,
                 'roll_number' => $student->roll_number,
+                'student_uid' => $student->student_uid,
+                'photo_url' => $student->photoUrl(),
+                'board_roll' => $student->board_roll,
+                'board_registration_no' => $student->board_registration_no,
+                'stipend_eligible' => (bool) $student->stipend_eligible,
                 'name_en' => $student->name_en,
                 'name_bn' => $student->name_bn,
                 'date_of_birth' => $student->date_of_birth?->toDateString(),
@@ -230,17 +279,31 @@ class StudentController extends Controller
     public function update(Request $request, Student $student): RedirectResponse
     {
         $institutionId = Institution::current()->id;
-        $classId = $request->input('class_id', $student->class_id);
+        $sessionId = (int) $request->input('session_id', $student->session_id);
+        $classId = (int) $request->input('class_id', $student->class_id);
+
+        $phoneRule = fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
+            if (filled($value) && ! \App\Helpers\BangladeshPhone::isValid((string) $value)) {
+                $fail('Please enter a valid Bangladesh mobile number (e.g. 017XXXXXXXX).');
+            }
+        };
 
         $validated = $request->validate([
             'name_en' => ['required', 'string', 'max:255'],
             'name_bn' => ['required', 'string'],
-            'gender' => ['required'],
+            'gender' => ['required', 'in:male,female,other'],
             'session_id' => ['required', 'exists:academic_sessions,id'],
             'class_id' => ['required', 'exists:classes_and_sections,id'],
             'roll_number' => [
-                'required', 'string', 'max:20',
-                "unique:students,roll_number,{$student->id},id,institution_id,{$institutionId},class_id,{$classId}",
+                'required',
+                'string',
+                'max:20',
+                \Illuminate\Validation\Rule::unique('students', 'roll_number')
+                    ->where(fn ($q) => $q
+                        ->where('institution_id', $institutionId)
+                        ->where('session_id', $sessionId)
+                        ->where('class_id', $classId))
+                    ->ignore($student->id),
             ],
             'date_of_birth' => ['nullable', 'date'],
             'blood_group' => ['nullable', 'string'],
@@ -250,16 +313,16 @@ class StudentController extends Controller
             'father_name_en' => ['nullable', 'string'],
             'father_name_bn' => ['nullable', 'string'],
             'father_nid' => ['nullable', 'string'],
-            'father_phone' => ['nullable', 'string'],
+            'father_phone' => ['nullable', 'string', $phoneRule()],
             'father_occupation' => ['nullable', 'string'],
             'mother_name_en' => ['nullable', 'string'],
             'mother_name_bn' => ['nullable', 'string'],
             'mother_nid' => ['nullable', 'string'],
-            'mother_phone' => ['nullable', 'string'],
+            'mother_phone' => ['nullable', 'string', $phoneRule()],
             'mother_occupation' => ['nullable', 'string'],
             'guardian_name' => ['nullable', 'string'],
             'guardian_relation' => ['nullable', 'string'],
-            'guardian_phone' => ['nullable', 'string'],
+            'guardian_phone' => ['nullable', 'string', $phoneRule()],
             'guardian_address' => ['nullable', 'string'],
             'present_address' => ['nullable', 'string'],
             'permanent_address' => ['nullable', 'string'],
@@ -267,10 +330,28 @@ class StudentController extends Controller
             'previous_class' => ['nullable', 'string'],
             'previous_gpa' => ['nullable', 'numeric', 'min:0', 'max:5'],
             'academic_year' => ['nullable', 'string'],
+            'student_uid' => ['nullable', 'string', 'max:40'],
+            'board_roll' => ['nullable', 'string', 'max:40'],
+            'board_registration_no' => ['nullable', 'string', 'max:40'],
+            'stipend_eligible' => ['boolean'],
+            'photo' => ['nullable', 'image', 'max:2048'],
             'is_active' => ['boolean'],
         ]);
 
         $validated['institution_id'] = $institutionId;
+        unset($validated['photo']);
+
+        if ($request->hasFile('photo')) {
+            if ($student->photo_path && \Illuminate\Support\Facades\Storage::disk('public')->exists($student->photo_path)) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($student->photo_path);
+            }
+            $validated['photo_path'] = $request->file('photo')->store('students/photos', 'public');
+        } elseif ($request->boolean('remove_photo') && $student->photo_path) {
+            if (\Illuminate\Support\Facades\Storage::disk('public')->exists($student->photo_path)) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($student->photo_path);
+            }
+            $validated['photo_path'] = null;
+        }
 
         $student->forceFill($validated)->save();
 

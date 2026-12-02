@@ -50,7 +50,8 @@ class AcademicSessionController extends Controller
             AcademicSession::where('is_active', true)->update(['is_active' => false]);
         }
 
-        AcademicSession::create($validated);
+        $academicSession = new AcademicSession;
+        $academicSession->forceFill($validated)->save();
 
         return to_route('admin.academic-sessions.index')
             ->with('flash.message', 'Academic session created successfully.');
@@ -83,7 +84,7 @@ class AcademicSessionController extends Controller
             AcademicSession::where('is_active', true)->where('id', '!=', $academicSession->id)->update(['is_active' => false]);
         }
 
-        $academicSession->update($validated);
+        $academicSession->forceFill($validated)->save();
 
         return to_route('admin.academic-sessions.index')
             ->with('flash.message', 'Academic session updated successfully.');

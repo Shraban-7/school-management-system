@@ -5,12 +5,14 @@ interface SearchBarProps {
     placeholder?: string;
     collapsed?: boolean;
     className?: string;
+    autoFocus?: boolean;
 }
 
 export default function SearchBar({
     placeholder = 'Search…',
     collapsed = false,
     className = '',
+    autoFocus = false,
 }: SearchBarProps) {
     return (
         <label
@@ -25,8 +27,9 @@ export default function SearchBar({
             {!collapsed && (
                 <input
                     type="search"
+                    autoFocus={autoFocus}
                     placeholder={placeholder}
-                    className="w-full border-0 bg-transparent text-sm text-slate-900 placeholder-slate-400 outline-none focus:ring-0 dark:text-slate-100 dark:placeholder-slate-500"
+                    className="w-full min-w-0 border-0 bg-transparent text-sm text-slate-900 placeholder-slate-400 outline-none focus:ring-0 dark:text-slate-100 dark:placeholder-slate-500"
                 />
             )}
         </label>

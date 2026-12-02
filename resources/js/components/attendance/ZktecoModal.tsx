@@ -181,10 +181,10 @@ export default function ZktecoModal({
     }
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
-            <div className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 overflow-hidden flex flex-col max-h-[90vh]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150">
+            <div className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 overflow-hidden flex flex-col max-h-[94vh]">
                 {/* Header */}
-                <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 px-6 py-4 dark:border-slate-800 dark:bg-slate-950/40">
+                <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-slate-50/70 px-4 py-3.5 sm:items-center sm:px-6 sm:py-4 dark:border-slate-800 dark:bg-slate-950/40">
                     <div className="flex items-center gap-3">
                         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-100 text-accent-700 shadow-sm dark:bg-accent-950 dark:text-accent-300">
                             <AppIcon name="server" className="h-5 w-5" />
@@ -220,11 +220,11 @@ export default function ZktecoModal({
                 </div>
 
                 {/* Tabs */}
-                <div className="flex border-b border-slate-200 px-6 dark:border-slate-800 bg-white dark:bg-slate-900">
+                <div className="flex gap-4 overflow-x-auto border-b border-slate-200 px-4 sm:gap-6 sm:px-6 dark:border-slate-800 bg-white dark:bg-slate-900">
                     <button
                         type="button"
                         onClick={() => setActiveTab('sync')}
-                        className={`flex items-center gap-2 border-b-2 py-3 text-sm font-semibold transition ${
+                        className={`flex shrink-0 items-center gap-2 border-b-2 py-3 text-xs font-semibold transition sm:text-sm ${
                             activeTab === 'sync'
                                 ? 'border-accent-600 text-accent-600 dark:border-accent-400 dark:text-accent-400'
                                 : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
@@ -236,7 +236,7 @@ export default function ZktecoModal({
                     <button
                         type="button"
                         onClick={() => setActiveTab('settings')}
-                        className={`ml-6 flex items-center gap-2 border-b-2 py-3 text-sm font-semibold transition ${
+                        className={`flex shrink-0 items-center gap-2 border-b-2 py-3 text-xs font-semibold transition sm:text-sm ${
                             activeTab === 'settings'
                                 ? 'border-accent-600 text-accent-600 dark:border-accent-400 dark:text-accent-400'
                                 : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
@@ -248,7 +248,7 @@ export default function ZktecoModal({
                 </div>
 
                 {/* Body Content */}
-                <div className="p-6 overflow-y-auto space-y-6">
+                <div className="p-4 sm:p-6 overflow-y-auto space-y-5 sm:space-y-6">
                     {activeTab === 'sync' && (
                         <div className="space-y-6">
                             {/* Option 1: Direct Network Sync */}
@@ -303,7 +303,7 @@ export default function ZktecoModal({
                                     </div>
                                 )}
 
-                                <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-3 dark:border-slate-800">
+                                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
                                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
                                         {zkteco?.last_sync_at ? (
                                             <>Last synced: {zkteco.last_sync_at} ({zkteco.last_sync_status})</>
@@ -374,17 +374,17 @@ export default function ZktecoModal({
                                 <p className="mt-1 text-slate-600 dark:text-slate-400">
                                     To receive live biometric punches in real-time as students scan their fingerprint or RFID card, enter this server endpoint in your ZKTeco device&rsquo;s <strong>Cloud Server / ADMS</strong> settings:
                                 </p>
-                                <div className="mt-2 flex items-center gap-2">
+                                <div className="mt-2 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
                                     <input
                                         type="text"
                                         readOnly
                                         value={webhookUrl}
-                                        className="h-8 flex-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 font-mono text-[11px] text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 select-all"
+                                        className="h-8 min-w-0 flex-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 font-mono text-[11px] text-slate-800 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 select-all"
                                     />
                                     <button
                                         type="button"
                                         onClick={copyWebhookUrl}
-                                        className="h-8 px-2.5 rounded-md border border-slate-200 bg-white font-medium text-slate-700 hover:bg-slate-50 text-[11px] transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                        className="h-8 shrink-0 px-2.5 rounded-md border border-slate-200 bg-white font-medium text-slate-700 hover:bg-slate-50 text-[11px] transition dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                                     >
                                         {copiedWebhook ? 'Copied!' : 'Copy URL'}
                                     </button>

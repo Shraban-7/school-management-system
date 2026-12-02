@@ -37,6 +37,7 @@ interface Props {
         previous_school: string;
         previous_class: string;
         previous_gpa: number | null;
+        photo_url?: string | null;
         is_active: boolean;
         institution_name: string;
         session_name: string;
@@ -95,9 +96,19 @@ export default function StudentsShow({ student, sidebar }: Props) {
 
                 <div className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
                     <div className="flex flex-col items-center gap-4 border-b border-slate-200 p-6 sm:flex-row dark:border-slate-800">
-                        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-accent-100 text-2xl font-bold text-accent-700 dark:bg-accent-950/40 dark:text-accent-300">
-                            {initial(student.name_en)}
-                        </div>
+                        {student.photo_url ? (
+                            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full ring-2 ring-slate-200 dark:ring-slate-700">
+                                <img
+                                    src={student.photo_url}
+                                    alt={student.name_en}
+                                    className="h-full w-full object-cover"
+                                />
+                            </div>
+                        ) : (
+                            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-accent-100 text-2xl font-bold text-accent-700 dark:bg-accent-950/40 dark:text-accent-300">
+                                {initial(student.name_en)}
+                            </div>
+                        )}
                         <div className="text-center sm:text-left">
                             <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">
                                 {student.name_en}

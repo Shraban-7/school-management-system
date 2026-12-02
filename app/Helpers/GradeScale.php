@@ -33,15 +33,17 @@ class GradeScale
      */
     public static function calculate(float $marks, float $fullMarks = 100, ?float $passMarks = null): array
     {
-        $percentage = ($marks / max($fullMarks, 1)) * 100;
-        $result = ['grade' => 'F', 'point' => 0.00, 'percentage' => round($percentage, 2)];
+        $percentage = max(0.0, ($marks / max($fullMarks, 1)) * 100);
+        $roundedPercentage = round($percentage, 2);
+        $result = ['grade' => 'F', 'point' => 0.00, 'percentage' => $roundedPercentage];
 
         if ($passMarks !== null && $marks < $passMarks) {
             return $result;
         }
 
+        // Match descending min thresholds continuously so decimal percentages (e.g. 79.5%) never fall between integer caps.
         foreach (self::all() as $level) {
-            if ($percentage >= $level['min'] && $percentage <= $level['max']) {
+            if ($roundedPercentage >= $level['min']) {
                 $result['grade'] = $level['grade'];
                 $result['point'] = $level['point'];
                 break;

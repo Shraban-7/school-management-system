@@ -87,7 +87,7 @@ it('shows logo url and eiin on the portal login page', function () {
         ->assertSuccessful()
         ->assertInertia(fn ($page) => $page
             ->component('Auth/Login')
-            ->where('school.logo_url', asset('storage/school/logo.png'))
+            ->where('school.logo_url', '/storage/school/logo.png')
             ->whereNot('school.eiin_number', null)
         );
 });

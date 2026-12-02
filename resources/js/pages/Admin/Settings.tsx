@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import AppIcon from '@/components/AppIcon';
+import { DefaultLogoEmblem } from '@/components/AppLogo';
 import { useSidebarStack } from '@/composables/useNavStack';
 import { useI18n } from '@/composables/useI18n';
 import type { SidebarConfig } from '@/types/sidebar';
@@ -10,7 +11,7 @@ type Field = {
     key: string;
     label: string;
     value: string | number | boolean;
-    type: 'text' | 'email' | 'number' | 'toggle' | 'select';
+    type: 'text' | 'email' | 'number' | 'toggle' | 'boolean' | 'select';
     options?: string[];
 };
 
@@ -25,6 +26,8 @@ export interface MandatorySchool {
     phone: string | null;
     email: string | null;
     website: string | null;
+    headmaster_name_en?: string | null;
+    headmaster_name_bn?: string | null;
     logo_url: string | null;
 }
 
@@ -80,6 +83,8 @@ export default function AdminSettings({ groups = [], sidebar, school, commSettin
         phone: school?.phone ?? '',
         email: school?.email ?? '',
         website: school?.website ?? '',
+        headmaster_name_en: school?.headmaster_name_en ?? '',
+        headmaster_name_bn: school?.headmaster_name_bn ?? '',
         remove_logo: false,
     });
 
@@ -381,6 +386,36 @@ export default function AdminSettings({ groups = [], sidebar, school, commSettin
                                         </p>
                                     </div>
                                 </div>
+
+                                <div>
+                                    <label htmlFor="headmaster_name_en" className={labelClass}>
+                                        {t('settings.headmaster_name_en', {}, 'Headmaster / Principal Name (English)')}
+                                    </label>
+                                    <input
+                                        id="headmaster_name_en"
+                                        type="text"
+                                        value={instForm.headmaster_name_en}
+                                        onChange={(e) => setInstForm((prev) => ({ ...prev, headmaster_name_en: e.target.value }))}
+                                        placeholder="e.g. Md. Abdul Karim"
+                                        className={`${inputClass} ${errors.headmaster_name_en ? 'border-rose-500' : ''}`}
+                                    />
+                                    {errors.headmaster_name_en && <p className={errorClass}>{errors.headmaster_name_en}</p>}
+                                </div>
+
+                                <div>
+                                    <label htmlFor="headmaster_name_bn" className={labelClass}>
+                                        {t('settings.headmaster_name_bn', {}, 'Headmaster / Principal Name (Bangla)')}
+                                    </label>
+                                    <input
+                                        id="headmaster_name_bn"
+                                        type="text"
+                                        value={instForm.headmaster_name_bn}
+                                        onChange={(e) => setInstForm((prev) => ({ ...prev, headmaster_name_bn: e.target.value }))}
+                                        placeholder="e.g. মোঃ আব্দুল করিম"
+                                        className={`${inputClass} ${errors.headmaster_name_bn ? 'border-rose-500' : ''}`}
+                                    />
+                                    {errors.headmaster_name_bn && <p className={errorClass}>{errors.headmaster_name_bn}</p>}
+                                </div>
                             </div>
                         </section>
 
@@ -458,7 +493,7 @@ export default function AdminSettings({ groups = [], sidebar, school, commSettin
                         <section className={sectionClass}>
                             <h2 className={sectionTitleClass}>{t('settings.logo', {}, 'Institutional Logo & Seal')}</h2>
                             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                                This official emblem appears on student ID cards, payment vouchers, marksheets, and report cards.
+                                This official emblem appears on student ID cards, exam admit cards, payment vouchers, marksheets, and report cards.
                             </p>
 
                             <div className="mt-5 flex flex-col gap-6 sm:flex-row sm:items-start">
@@ -472,16 +507,17 @@ export default function AdminSettings({ groups = [], sidebar, school, commSettin
                                             />
                                         ) : school?.logo_url && !instForm.remove_logo ? (
                                             <img
+                                                key={school.logo_url}
                                                 src={school.logo_url}
                                                 alt="Current logo"
                                                 className="max-h-full max-w-full object-contain"
                                             />
                                         ) : (
-                                            <AppIcon name="cog" className="h-10 w-10 text-slate-300 dark:text-slate-600" />
+                                            <DefaultLogoEmblem className="h-16 w-16 rounded-xl" />
                                         )}
                                     </div>
                                     <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                                        Current Logo
+                                        {school?.logo_url && !instForm.remove_logo ? 'Uploaded Logo' : 'Default School Crest'}
                                     </span>
                                 </div>
 
@@ -581,7 +617,7 @@ export default function AdminSettings({ groups = [], sidebar, school, commSettin
                                                             type={field.type}
                                                             className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                                                         />
-                                                    ) : field.type === 'toggle' ? (
+                                                    ) : field.type === 'toggle' || field.type === 'boolean' ? (
                                                         <button
                                                             type="button"
                                                             role="switch"
@@ -618,7 +654,7 @@ export default function AdminSettings({ groups = [], sidebar, school, commSettin
                         <div className="flex justify-end">
                             <button
                                 type="button"
-                                onClick={() => alert('System parameters saved.')}
+                                onClick={() => router.put('/admin/settings/system', { values: sysValues }, { preserveScroll: true })}
                                 className="inline-flex items-center gap-1.5 rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-700"
                             >
                                 <AppIcon name="check" className="h-4 w-4" />
@@ -702,7 +738,7 @@ export default function AdminSettings({ groups = [], sidebar, school, commSettin
                         <div className="grid gap-6 lg:grid-cols-2">
                             {/* SMS Gateway Settings */}
                             <section className={sectionClass}>
-                                <div className="flex items-center justify-between">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex items-center gap-2">
                                         <AppIcon name="phone" className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
                                         <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -776,7 +812,7 @@ export default function AdminSettings({ groups = [], sidebar, school, commSettin
 
                             {/* Email / SMTP Settings */}
                             <section className={sectionClass}>
-                                <div className="flex items-center justify-between">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex items-center gap-2">
                                         <AppIcon name="mail" className="h-5 w-5 text-sky-600 dark:text-sky-400" />
                                         <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -798,7 +834,7 @@ export default function AdminSettings({ groups = [], sidebar, school, commSettin
                                 </p>
 
                                 <div className="mt-5 space-y-4">
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                         <div>
                                             <label className={labelClass}>Mailer Transport</label>
                                             <select
@@ -825,7 +861,7 @@ export default function AdminSettings({ groups = [], sidebar, school, commSettin
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                         <div>
                                             <label className={labelClass}>SMTP Port</label>
                                             <input
@@ -850,7 +886,7 @@ export default function AdminSettings({ groups = [], sidebar, school, commSettin
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                         <div>
                                             <label className={labelClass}>Username</label>
                                             <input
@@ -874,7 +910,7 @@ export default function AdminSettings({ groups = [], sidebar, school, commSettin
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                         <div>
                                             <label className={labelClass}>From Sender Email</label>
                                             <input

@@ -2,14 +2,14 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Attributes\Guarded;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
 
-#[Guarded(['*'])]
 class Syllabus extends Model
 {
+    protected $guarded = ['*'];
+
     protected $table = 'syllabuses';
 
     public function class(): BelongsTo
