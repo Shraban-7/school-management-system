@@ -10,6 +10,9 @@
         'Instrument Sans', 'Hind Siliguri', ui-sans-serif, system-ui, sans-serif,
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
+    --font-serif:
+        'Instrument Serif', 'Hind Siliguri', Georgia, Cambria, 'Times New Roman',
+        Times, serif;
 
     --color-accent-50: oklch(0.97 0.014 280);
     --color-accent-100: oklch(0.93 0.034 280);
