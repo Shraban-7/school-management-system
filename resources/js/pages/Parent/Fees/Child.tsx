@@ -37,6 +37,8 @@ interface ParentFeesChildProps {
     };
     invoices: Invoice[];
     payments?: PaymentRow[];
+    backHref?: string | null;
+    receiptBasePath?: string;
     sidebar: SidebarConfig;
 }
 
@@ -45,6 +47,8 @@ export default function ParentFeesChild({
     summary,
     invoices,
     payments = [],
+    backHref = '/parent/fees',
+    receiptBasePath = '/parent/fees/payments',
     sidebar,
 }: ParentFeesChildProps) {
     const { t, bi, formatNumber } = useI18n();
@@ -60,13 +64,15 @@ export default function ParentFeesChild({
             <Head title={`${t('fees.invoices')} - ${bi(student.name_en, student.name_bn)}`} />
             <div className="space-y-6">
                 <header className="flex items-center gap-4">
-                    <Link
-                        href="/parent/fees"
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100"
-                        title={t('common.back')}
-                    >
-                        <AppIcon name="arrow-left" className="h-5 w-5" />
-                    </Link>
+                    {backHref && (
+                        <Link
+                            href={backHref}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100"
+                            title={t('common.back')}
+                        >
+                            <AppIcon name="arrow-left" className="h-5 w-5" />
+                        </Link>
+                    )}
                     <div>
                         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">
                             {bi(student.name_en, student.name_bn)}
@@ -133,7 +139,7 @@ export default function ParentFeesChild({
                                             <td className="px-4 py-2.5 font-mono">৳{formatNumber(p.amount.toLocaleString())}</td>
                                             <td className="px-4 py-2.5 text-right whitespace-nowrap">
                                                 <Link
-                                                    href={`/parent/fees/payments/${p.id}/receipt`}
+                                                    href={`${receiptBasePath}/${p.id}/receipt`}
                                                     className="text-xs font-semibold text-accent-600 hover:underline"
                                                 >
                                                     Print Receipt

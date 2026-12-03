@@ -258,9 +258,11 @@ class FeeInvoiceController extends Controller
             'school' => $institution->toPublicArray(),
             'template' => $template,
             'payment' => $this->formatReceiptPayload($payment),
-            'backUrl' => $user->role === \App\Enums\UserRole::PARENT
-                ? "/parent/children/{$payment->student_id}/fees"
-                : '/admin/fees/invoices',
+            'backUrl' => match ($user->role) {
+                \App\Enums\UserRole::PARENT => "/parent/children/{$payment->student_id}/fees",
+                \App\Enums\UserRole::STUDENT => '/student/fees',
+                default => '/admin/fees/invoices',
+            },
         ]);
     }
 
@@ -426,10 +428,56 @@ class FeeInvoiceController extends Controller
         ]);
     }
 
+    public function studentIndex(Request $request): Response
+    {
+        $user = $request->user();
+        $student = Student::query()->where('user_id', $user->id)->first();
+
+        if ($student === null) {
+            return Inertia::render('Parent/Fees/Child', [
+                'student' => [
+                    'id' => 0,
+                    'name_en' => $user->name,
+                    'roll_number' => null,
+                ],
+                'summary' => [
+                    'total_due' => 0,
+                    'invoice_count' => 0,
+                    'overdue_count' => 0,
+                ],
+                'invoices' => [],
+                'payments' => [],
+                'backHref' => null,
+                'receiptBasePath' => '/student/fees/payments',
+                'sidebar' => app(DashboardController::class)->studentSidebar(),
+            ]);
+        }
+
+        return Inertia::render('Parent/Fees/Child', [
+            ...$this->buildStudentFeesPayload($student),
+            'backHref' => null,
+            'receiptBasePath' => '/student/fees/payments',
+            'sidebar' => app(DashboardController::class)->studentSidebar(),
+        ]);
+    }
+
     public function parentChild(Request $request, Student $student): Response
     {
         $this->assertGuardianOf($request->user(), $student);
 
+        return Inertia::render('Parent/Fees/Child', [
+            ...$this->buildStudentFeesPayload($student),
+            'backHref' => '/parent/fees',
+            'receiptBasePath' => '/parent/fees/payments',
+            'sidebar' => app(DashboardController::class)->parentSidebar(),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildStudentFeesPayload(Student $student): array
+    {
         $invoices = FeeInvoice::query()
             ->where('student_id', $student->id)
             ->orderByDesc('due_date')
@@ -461,17 +509,17 @@ class FeeInvoiceController extends Controller
                 'paid_at' => $p->paid_at?->toDateString(),
             ]);
 
-        return Inertia::render('Parent/Fees/Child', [
+        return [
             'student' => [
                 'id' => $student->id,
                 'name_en' => $student->name_en,
+                'name_bn' => $student->name_bn,
                 'roll_number' => $student->roll_number,
             ],
             'summary' => $this->fees->studentDueSummary($student),
             'invoices' => $invoices,
             'payments' => $payments,
-            'sidebar' => app(DashboardController::class)->parentSidebar(),
-        ]);
+        ];
     }
 
     private function assertGuardianOf(User $user, Student $student): void

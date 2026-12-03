@@ -227,7 +227,7 @@ export default function Dashboard({
                 {
                     label: t('dashboard.fee_summary', {}, 'Fee Summary'),
                     desc: t('dashboard.fee_summary_desc', {}, 'Tuition balances & payments'),
-                    href: '/parent/fees',
+                    href: role === 'parent' ? '/parent/fees' : '/student/fees',
                     icon: 'credit-card',
                     color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-400',
                 },

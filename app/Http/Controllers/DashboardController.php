@@ -319,16 +319,19 @@ class DashboardController extends Controller
     {
         $student = Student::where('user_id', $user->id)->with('class')->first();
         $className = $student?->class ? trim($student->class->class_level.' '.$student->class->section_name) : 'Assigned';
+        $feesDueLabel = $student
+            ? '৳'.number_format((float) app(FeeService::class)->studentDueSummary($student)['total_due'], 0)
+            : '—';
 
         return [
             'role' => 'student',
             'title' => 'Your learning portal',
-            'subtitle' => 'View your classes, examination schedules, and syllabus materials.',
+            'subtitle' => 'View your classes, examination schedules, fee invoices, and syllabus materials.',
             'stats' => [
                 ['label' => 'Class / Section', 'value' => $className, 'icon' => 'book-open', 'tone' => 'accent'],
-                ['label' => 'Published exams', 'value' => Exam::where('is_published', true)->count(), 'icon' => 'sparkles', 'tone' => 'success'],
-                ['label' => 'Notices', 'value' => Post::query()->ofType(PostType::NOTICE)->published()->count(), 'icon' => 'megaphone', 'tone' => 'warning', 'href' => '/notices'],
-                ['label' => 'Syllabus documents', 'value' => Syllabus::count(), 'icon' => 'download', 'href' => '/syllabus'],
+                ['label' => 'Published exams', 'value' => Exam::where('is_published', true)->count(), 'icon' => 'sparkles', 'tone' => 'success', 'href' => '/student/results'],
+                ['label' => 'Fees due', 'value' => $feesDueLabel, 'icon' => 'wallet', 'tone' => 'warning', 'href' => '/student/fees'],
+                ['label' => 'Notices', 'value' => Post::query()->ofType(PostType::NOTICE)->published()->count(), 'icon' => 'megaphone', 'href' => '/notices'],
             ],
             'cards' => [
                 [
@@ -675,6 +678,7 @@ class DashboardController extends Controller
                 'items' => [
                     ['label' => __('ui.sidebar.my_results'), 'href' => '/student/results', 'match' => 'student/results', 'icon' => 'sparkles'],
                     ['label' => __('ui.sidebar.admit_cards'), 'href' => '/student/admit-cards', 'match' => 'student/admit-cards', 'icon' => 'graduation-cap'],
+                    ['label' => __('ui.sidebar.fees'), 'href' => '/student/fees', 'match' => 'student/fees', 'icon' => 'wallet'],
                     ['label' => __('ui.sidebar.class_routine'), 'href' => '/student/routine', 'match' => 'student/routine', 'icon' => 'calendar'],
                     ['label' => __('ui.sidebar.homework'), 'href' => '/student/homework', 'match' => 'student/homework', 'icon' => 'book-open'],
                     ['label' => __('ui.sidebar.leave_requests'), 'href' => '/student/leaves', 'match' => 'student/leaves', 'icon' => 'list'],

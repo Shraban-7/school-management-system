@@ -47,17 +47,10 @@ const demoAccounts = [
         password: 'password',
         dot: 'bg-slate-400',
     },
-    {
-        role: 'Parent / Guardian',
-        phone: '01711000005',
-        password: 'password',
-        dot: 'bg-amber-500',
-    },
 ];
 
 const portalDirectory = [
-    { role: 'Students', scope: 'Results, admit cards & attendance' },
-    { role: 'Guardians', scope: 'Fee invoices & progress reports' },
+    { role: 'Students', scope: 'Results, fee invoices, admit cards & attendance' },
     { role: 'Teachers', scope: 'Marks entry, routines & papers' },
     { role: 'Administration', scope: 'Admissions & academic records' },
 ];
@@ -99,13 +92,11 @@ export default function Login() {
     }
 
     return (
-        <div className="min-h-screen bg-white text-slate-900 transition-colors duration-200 lg:flex lg:items-center lg:justify-center lg:bg-[#EEF0F6] lg:p-6 xl:p-10 dark:bg-slate-950 dark:text-slate-100 lg:dark:bg-[#070912]">
+        <div className="flex min-h-screen w-full flex-col bg-white text-slate-900 transition-colors duration-200 lg:grid lg:grid-cols-12 dark:bg-slate-950 dark:text-slate-100">
             <Head title={t('nav.login')} />
 
-            {/* Framed Architectural Monolith */}
-            <div className="flex min-h-screen w-full flex-col bg-white lg:grid lg:min-h-[680px] lg:max-w-[1160px] lg:grid-cols-12 lg:overflow-hidden lg:rounded-3xl lg:border lg:border-slate-200/90 lg:shadow-2xl lg:shadow-slate-900/10 dark:bg-slate-950 lg:dark:border-slate-800/90 lg:dark:shadow-black/60">
-                {/* Left Institutional Wing (Desktop) */}
-                <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#11132E] p-10 text-white lg:col-span-6 lg:flex xl:p-14">
+            {/* Left Institutional Wing (Desktop) */}
+            <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#11132E] p-10 text-white lg:col-span-6 lg:flex xl:px-16 xl:py-14 2xl:px-20">
                     {/* Embossed Seal Watermark (Solid vector strokes, no grid or gradient) */}
                     <svg
                         aria-hidden="true"
@@ -196,8 +187,8 @@ export default function Login() {
                     </div>
                 </aside>
 
-                {/* Right Sign-In Wing */}
-                <div className="flex flex-1 flex-col justify-between bg-white lg:col-span-6 dark:bg-slate-950">
+            {/* Right Sign-In Wing */}
+            <div className="flex flex-1 flex-col justify-between bg-white lg:col-span-6 dark:bg-slate-950">
                     {/* Top Utility Header */}
                     <header className="flex items-center justify-between gap-3 border-b border-slate-200/70 px-5 py-4 sm:px-8 lg:border-b-0 lg:px-12 lg:pt-9 dark:border-slate-800/80">
                         <div className="flex min-w-0 items-center gap-3 lg:hidden">
@@ -432,7 +423,6 @@ export default function Login() {
                     <footer className="px-5 py-5 text-center text-xs text-slate-400 sm:px-8 lg:px-12 lg:text-right dark:text-slate-500">
                         &copy; {new Date().getFullYear()} {schoolName}
                     </footer>
-                </div>
             </div>
         </div>
     );

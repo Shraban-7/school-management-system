@@ -336,6 +336,8 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/student/results/{exam}/pdf', [ResultController::class, 'studentPdf'])->name('student.results.pdf');
         Route::get('/student/admit-cards', [AdmitCardController::class, 'studentIndex'])->name('student.admit-cards.index');
         Route::get('/student/admit-cards/{exam}/print', [AdmitCardController::class, 'studentPrint'])->name('student.admit-cards.print');
+        Route::get('/student/fees', [FeeInvoiceController::class, 'studentIndex'])->name('student.fees.index');
+        Route::get('/student/fees/payments/{payment}/receipt', [FeeInvoiceController::class, 'receipt'])->name('student.fees.receipt');
         Route::get('/student/routine', [ClassRoutineController::class, 'studentRoutine'])->name('student.routine');
         Route::get('/student/homework', [HomeworkController::class, 'index'])->name('student.homework.index');
         Route::get('/student/homework/{homework}/download', [HomeworkController::class, 'download'])->name('student.homework.download');
