@@ -1412,3 +1412,63 @@ it('supports optional teacher photo on create/edit and reflects it in teacher li
             ->where('teacher.name_en', 'Photo Teacher')
         );
 });
+
+it('excludes admin role from user filter/list and blocks changing or deleting admin role', function () {
+    makeInstitution();
+    $admin = User::factory()->create(['role' => UserRole::ADMIN, 'phone' => '01700000001']);
+    $otherAdmin = User::factory()->create(['role' => UserRole::ADMIN, 'phone' => '01700000002']);
+    $staff = User::factory()->create(['role' => UserRole::STAFF, 'phone' => '01700000003']);
+
+    // Index hides admin accounts and omits admin from assignable/filter roles
+    $this->actingAs($admin)
+        ->get('/admin/users')
+        ->assertSuccessful()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Users')
+            ->has('users', 1)
+            ->where('users.0.id', $staff->id)
+            ->where('roles', fn ($roles) => ! collect($roles)->pluck('value')->contains('admin'))
+        );
+
+    // Cannot create a new admin user via user management
+    $this->actingAs($admin)
+        ->post('/admin/users', [
+            'name' => 'Sneaky Admin',
+            'phone' => '01700000004',
+            'role' => 'admin',
+            'password' => 'secretpass123',
+            'is_active' => true,
+        ])
+        ->assertSessionHasErrors('role');
+
+    // Cannot promote an existing user to admin
+    $this->actingAs($admin)
+        ->put("/admin/users/{$staff->id}", [
+            'name' => $staff->name,
+            'phone' => $staff->phone,
+            'role' => 'admin',
+            'is_active' => true,
+        ])
+        ->assertSessionHasErrors('role');
+    expect($staff->fresh()->role)->toBe(UserRole::STAFF);
+
+    // Cannot modify, toggle, or delete another admin account
+    $this->actingAs($admin)
+        ->put("/admin/users/{$otherAdmin->id}", [
+            'name' => 'Changed',
+            'phone' => $otherAdmin->phone,
+            'role' => 'teacher',
+            'is_active' => true,
+        ])
+        ->assertSessionHasErrors('role');
+    expect($otherAdmin->fresh()->role)->toBe(UserRole::ADMIN);
+
+    $this->actingAs($admin)
+        ->patch("/admin/users/{$otherAdmin->id}/toggle")
+        ->assertSessionHasErrors('user');
+
+    $this->actingAs($admin)
+        ->delete("/admin/users/{$otherAdmin->id}")
+        ->assertSessionHasErrors('user');
+    expect(User::query()->find($otherAdmin->id))->not->toBeNull();
+});

@@ -4,6 +4,7 @@ import Navbar from '@/components/Navbar';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import { useI18n } from '@/composables/useI18n';
 import { useStacks } from '@/lib/stacks';
+import { matchesAnyPath } from '@/lib/navigation';
 import type { NavLink, NavAction } from '@/types/nav';
 import type { AuthUser } from '@/types/auth';
 
@@ -33,7 +34,14 @@ export default function AppLayout({
     const page = usePage();
     const props = page.props as Record<string, unknown>;
     const auth = props.auth as { user?: AuthUser | null } | undefined;
-    const school = (props.school as { name_en?: string | null; name_bn?: string | null; logo_url?: string | null } | undefined) ?? {};
+    const school =
+        (props.school as
+            | {
+                  name_en?: string | null;
+                  name_bn?: string | null;
+                  logo_url?: string | null;
+              }
+            | undefined) ?? {};
     const user = auth?.user ?? null;
     const { t, bi } = useI18n();
     const resolvedBrand = bi(school.name_en, school.name_bn) || brand;
@@ -48,7 +56,11 @@ export default function AppLayout({
     const defaultLinks: NavLink[] = [
         { label: t('nav.home', {}, 'Home'), href: '/', match: 'home' },
         { label: t('nav.about', {}, 'About'), href: '/about', match: 'about' },
-        { label: t('nav.contact', {}, 'Contact'), href: '/contact', match: 'contact' },
+        {
+            label: t('nav.contact', {}, 'Contact'),
+            href: '/contact',
+            match: 'contact',
+        },
     ];
 
     const currentUrl = page.url;
@@ -71,7 +83,13 @@ export default function AppLayout({
                   onClick: () => router.post('/logout'),
               },
           ]
-        : [{ label: t('auth.sign_in', {}, 'Sign in'), href: '/login', variant: 'primary' as const }];
+        : [
+              {
+                  label: t('auth.sign_in', {}, 'Sign in'),
+                  href: '/login',
+                  variant: 'primary' as const,
+              },
+          ];
 
     const navItems = stacks.get<NavLink>('app.nav');
     const links = navItems.length > 0 ? navItems : defaultLinks;
@@ -83,13 +101,13 @@ export default function AppLayout({
     const mLinks = mobileItems.length > 0 ? mobileItems : defaultLinks;
 
     const mobileActionItems = stacks.get<NavAction>('app.mobile-actions');
-    const mActions = mobileActionItems.length > 0 ? mobileActionItems : defaultActions;
+    const mActions =
+        mobileActionItems.length > 0 ? mobileActionItems : defaultActions;
 
     const isActive = (link: NavLink): boolean => {
         if (link.active !== undefined) return link.active;
-        const match = link.match ?? link.href.replace(/^\//, '');
-        if (match === '' || match === '/') return currentUrl === '/';
-        return currentUrl === `/${match}` || currentUrl.startsWith(`/${match}/`);
+
+        return matchesAnyPath(currentUrl, link.match, link.href);
     };
 
     const linkClass = (active: boolean): string =>
@@ -128,7 +146,9 @@ export default function AppLayout({
                                 key={`nav-${i}-${link.href}`}
                                 href={link.href}
                                 className={linkClass(isActive(link))}
-                                aria-current={isActive(link) ? 'page' : undefined}
+                                aria-current={
+                                    isActive(link) ? 'page' : undefined
+                                }
                             >
                                 {link.label}
                             </Link>
@@ -167,7 +187,9 @@ export default function AppLayout({
                                 key={`mobile-${i}-${link.href}`}
                                 href={link.href}
                                 className={mobileLinkClass(isActive(link))}
-                                aria-current={isActive(link) ? 'page' : undefined}
+                                aria-current={
+                                    isActive(link) ? 'page' : undefined
+                                }
                             >
                                 {link.label}
                             </Link>
@@ -209,7 +231,8 @@ export default function AppLayout({
 
             <footer className="border-t border-slate-200 bg-white">
                 <div className="mx-auto max-w-7xl px-4 py-6 text-sm text-slate-500 sm:px-6 lg:px-8">
-                    &copy; {new Date().getFullYear()} {brand}. {t('site.rights', {}, 'All rights reserved.')}
+                    &copy; {new Date().getFullYear()} {brand}.{' '}
+                    {t('site.rights', {}, 'All rights reserved.')}
                 </div>
             </footer>
         </main>

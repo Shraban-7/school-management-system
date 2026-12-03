@@ -132,6 +132,64 @@ class AdmissionController extends Controller
         ]);
     }
 
+    public function create(): Response
+    {
+        return Inertia::render('Admin/Admissions/Form', [
+            'application' => null,
+            ...$this->formSharedProps(),
+        ]);
+    }
+
+    public function edit(AdmissionApplication $admission): Response
+    {
+        $admission->load(['academicSession:id,session_name', 'targetClass:id,class_level,section_name']);
+
+        return Inertia::render('Admin/Admissions/Form', [
+            'application' => $admission->toDisplayArray(),
+            ...$this->formSharedProps(),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formSharedProps(): array
+    {
+        $institution = Institution::current();
+
+        $sessions = AcademicSession::query()
+            ->select('id', 'session_name', 'is_active')
+            ->orderByDesc('is_active')
+            ->orderByDesc('session_name')
+            ->get()
+            ->map(fn (AcademicSession $s) => [
+                'id' => $s->id,
+                'name' => $s->session_name,
+                'is_active' => (bool) $s->is_active,
+            ]);
+
+        $classes = ClassesAndSection::query()
+            ->where('institution_id', $institution->id)
+            ->select('id', 'class_level', 'section_name', 'version')
+            ->orderBy('class_level')
+            ->orderBy('section_name')
+            ->get()
+            ->map(fn (ClassesAndSection $c) => [
+                'id' => $c->id,
+                'class_level' => $c->class_level,
+                'section_name' => $c->section_name,
+                'version' => $c->version,
+                'label' => "{$c->class_level} - {$c->section_name}",
+            ]);
+
+        return [
+            'sessions' => $sessions,
+            'classes' => $classes,
+            'documentChecklist' => AdmissionApplication::DOCUMENT_CHECKLIST,
+            'sidebar' => app(DashboardController::class)->adminSidebar(),
+        ];
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $institution = Institution::current();

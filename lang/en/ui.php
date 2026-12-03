@@ -161,7 +161,7 @@ return [
         'headmaster' => 'Headmaster',
         'teacher' => 'Teacher',
         'student' => 'Student',
-        'parent' => 'Parent/Guardian',
+        'parent' => 'Student',
         'staff' => 'Staff',
         'guest' => 'Guest',
     ],
@@ -386,7 +386,7 @@ return [
     'classes' => [
         'title' => 'Classes & Sections',
         'subtitle' => 'Curriculum grades, section rosters, and shift allocation.',
-        'add_class' => 'Add Class & Section',
+        'add_class' => 'Add Class & Sections',
         'edit_class' => 'Edit Class & Section',
         'class_level' => 'Class Level',
         'section_name' => 'Section Name',

@@ -26,7 +26,7 @@ it('manages admission applications, previews, printable forms, PDFs, circular, a
     ]);
     $admin = User::factory()->create(['role' => UserRole::ADMIN]);
 
-    // 1. Index page renders cleanly
+    // 1. Index and Create pages render cleanly
     $this->actingAs($admin)
         ->get('/admin/admissions')
         ->assertSuccessful()
@@ -35,6 +35,16 @@ it('manages admission applications, previews, printable forms, PDFs, circular, a
             ->where('school.name_en', 'Dhaka Ideal School')
             ->has('documentChecklist')
             ->where('stats.total', 0)
+        );
+
+    $this->actingAs($admin)
+        ->get('/admin/admissions/create')
+        ->assertSuccessful()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Admissions/Form')
+            ->where('application', null)
+            ->has('sessions')
+            ->has('classes')
         );
 
     // 2. Create admission application with optional photo & document checklist
@@ -81,7 +91,15 @@ it('manages admission applications, previews, printable forms, PDFs, circular, a
         ->and($application->submitted_documents)->toContain('birth_certificate', 'passport_photos')
         ->and($application->fee_paid)->toBeTrue();
 
-    // 3. Printable filled form & blank form views render cleanly
+    // 3. Edit page, printable filled form & blank form views render cleanly
+    $this->actingAs($admin)
+        ->get("/admin/admissions/{$application->id}/edit")
+        ->assertSuccessful()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Admin/Admissions/Form')
+            ->where('application.application_no', $application->application_no)
+        );
+
     $this->actingAs($admin)
         ->get("/admin/admissions/{$application->id}/print")
         ->assertSuccessful()

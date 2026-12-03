@@ -32,12 +32,10 @@ export default function AdminUsers({
     users,
     currentUserId,
     roles: roleOptions = [
-        { value: 'admin', label: 'Administrator' },
         { value: 'headmaster', label: 'Headmaster' },
         { value: 'teacher', label: 'Teacher' },
         { value: 'staff', label: 'Staff' },
         { value: 'student', label: 'Student' },
-        { value: 'parent', label: 'Parent/Guardian' },
     ],
     sidebar,
 }: AdminUsersProps) {
@@ -67,14 +65,29 @@ export default function AdminUsers({
         is_active: true,
     });
 
+    const assignableRoles = useMemo(
+        () => roleOptions.filter((r) => r.value !== 'admin' && r.value !== 'parent'),
+        [roleOptions],
+    );
+
     const roles = useMemo(
-        () => Array.from(new Set(users.map((u) => u.role).filter(Boolean))),
+        () =>
+            Array.from(
+                new Set(
+                    users
+                        .map((u) => u.role)
+                        .filter((r) => Boolean(r) && r !== 'admin'),
+                ),
+            ),
         [users],
     );
 
     const filtered = useMemo(() => {
         const needle = search.trim().toLowerCase();
         return users.filter((user) => {
+            if (user.role === 'admin') {
+                return false;
+            }
             const matchSearch =
                 !needle ||
                 (user.name ?? '').toLowerCase().includes(needle) ||
@@ -321,7 +334,7 @@ export default function AdminUsers({
                                         onChange={(e) => form.setData('role', e.target.value)}
                                         className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm dark:border-slate-700 dark:bg-slate-950"
                                     >
-                                        {roleOptions.map((r) => (
+                                        {assignableRoles.map((r) => (
                                             <option key={r.value} value={r.value}>
                                                 {r.label}
                                             </option>

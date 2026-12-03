@@ -1,7 +1,7 @@
 export interface NavLink {
     label: string;
     href: string;
-    match?: string;
+    match?: string | string[];
     icon?: string;
     active?: boolean;
 }

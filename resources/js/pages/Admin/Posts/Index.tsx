@@ -37,7 +37,11 @@ export default function Index({ sidebar, type, typeLabel, posts }: Props) {
         sidebarStack.set(sidebar);
     }, [sidebar]);
 
-    const { flash } = usePage<{ flash?: { message?: string } }>().props;
+    const { flash, auth } = usePage<{
+        flash?: { message?: string };
+        auth?: { user?: { role?: string } | null };
+    }>().props;
+    const canCreate = type !== 'notice' || auth?.user?.role === 'admin';
     const [search, setSearch] = useState('');
 
     const filtered = posts.data.filter((p) => {
@@ -73,16 +77,19 @@ export default function Index({ sidebar, type, typeLabel, posts }: Props) {
                             {typeLabel}
                         </h1>
                         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                            Manage institutional {typeLabel.toLowerCase()} and announcements.
+                            Manage institutional {typeLabel.toLowerCase()} and
+                            announcements.
                         </p>
                     </div>
-                    <Link
-                        href={`/admin/posts/${type}/create`}
-                        className="inline-flex items-center gap-1.5 self-start rounded-md bg-accent-600 px-3 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-700 sm:self-auto"
-                    >
-                        <AppIcon name="plus" className="h-4 w-4" />
-                        Create
-                    </Link>
+                    {canCreate && (
+                        <Link
+                            href={`/admin/posts/${type}/create`}
+                            className="inline-flex items-center gap-1.5 self-start rounded-md bg-accent-600 px-3 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-700 sm:self-auto"
+                        >
+                            <AppIcon name="plus" className="h-4 w-4" />
+                            Create
+                        </Link>
+                    )}
                 </header>
 
                 {flash?.message && (
@@ -118,7 +125,9 @@ export default function Index({ sidebar, type, typeLabel, posts }: Props) {
                                     <th className="px-4 py-3">Title</th>
                                     <th className="px-4 py-3">Status</th>
                                     <th className="px-4 py-3">Published at</th>
-                                    <th className="px-4 py-3 text-right">Actions</th>
+                                    <th className="px-4 py-3 text-right">
+                                        Actions
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -131,7 +140,9 @@ export default function Index({ sidebar, type, typeLabel, posts }: Props) {
                                             <div className="flex items-center gap-3">
                                                 {post.cover_image_url && (
                                                     <img
-                                                        src={post.cover_image_url}
+                                                        src={
+                                                            post.cover_image_url
+                                                        }
                                                         alt=""
                                                         className="h-10 w-10 rounded-md border border-slate-200 object-cover dark:border-slate-700"
                                                     />
@@ -163,7 +174,9 @@ export default function Index({ sidebar, type, typeLabel, posts }: Props) {
                                                             : 'bg-slate-400'
                                                     }`}
                                                 />
-                                                {post.is_published ? 'Published' : 'Draft'}
+                                                {post.is_published
+                                                    ? 'Published'
+                                                    : 'Draft'}
                                             </span>
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap">
@@ -176,15 +189,23 @@ export default function Index({ sidebar, type, typeLabel, posts }: Props) {
                                                     className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                                                     aria-label="Edit"
                                                 >
-                                                    <AppIcon name="pencil" className="h-4 w-4" />
+                                                    <AppIcon
+                                                        name="pencil"
+                                                        className="h-4 w-4"
+                                                    />
                                                 </Link>
                                                 <button
                                                     type="button"
                                                     className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
                                                     aria-label="Delete"
-                                                    onClick={() => destroy(post.id)}
+                                                    onClick={() =>
+                                                        destroy(post.id)
+                                                    }
                                                 >
-                                                    <AppIcon name="trash" className="h-4 w-4" />
+                                                    <AppIcon
+                                                        name="trash"
+                                                        className="h-4 w-4"
+                                                    />
                                                 </button>
                                             </div>
                                         </td>
@@ -203,7 +224,12 @@ export default function Index({ sidebar, type, typeLabel, posts }: Props) {
                             </tbody>
                         </table>
                     </div>
-                    <Pagination links={posts.links} from={posts.from} to={posts.to} total={posts.total} />
+                    <Pagination
+                        links={posts.links}
+                        from={posts.from}
+                        to={posts.to}
+                        total={posts.total}
+                    />
                 </section>
             </div>
         </DashboardLayout>

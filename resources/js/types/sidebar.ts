@@ -1,7 +1,7 @@
 export interface SidebarItem {
     label: string;
     href: string;
-    match?: string;
+    match?: string | string[];
     icon: string;
     badge?: number | string;
     permission?: string;

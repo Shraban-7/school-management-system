@@ -19,7 +19,7 @@ enum UserRole: string
             self::TEACHER => 'Teacher',
             self::STUDENT => 'Student',
             self::STAFF => 'Staff',
-            self::PARENT => 'Parent/Guardian',
+            self::PARENT => 'Student',
         };
     }
 }

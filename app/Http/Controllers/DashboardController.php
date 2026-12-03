@@ -17,9 +17,7 @@ use App\Models\Institution;
 use App\Models\LeaveRequest;
 use App\Models\Post;
 use App\Models\QuestionPaper;
-use App\Models\SchoolHoliday;
 use App\Models\Student;
-use App\Models\Syllabus;
 use App\Models\SystemSetting;
 use App\Models\Teacher;
 use App\Models\User;
@@ -57,6 +55,7 @@ class DashboardController extends Controller
 
         $users = User::query()
             ->select(['id', 'name', 'email', 'phone', 'role', 'is_active', 'created_at'])
+            ->where('role', '!=', UserRole::ADMIN->value)
             ->orderByDesc('created_at')
             ->limit(200)
             ->get()
@@ -73,10 +72,14 @@ class DashboardController extends Controller
         return Inertia::render('Admin/Users', [
             'users' => $users,
             'currentUserId' => $request->user()->id,
-            'roles' => collect(UserRole::cases())->map(fn (UserRole $r) => [
-                'value' => $r->value,
-                'label' => $r->title(),
-            ])->all(),
+            'roles' => collect(UserRole::cases())
+                ->reject(fn (UserRole $r) => $r === UserRole::ADMIN || $r === UserRole::PARENT)
+                ->values()
+                ->map(fn (UserRole $r) => [
+                    'value' => $r->value,
+                    'label' => $r->title(),
+                ])
+                ->all(),
             'sidebar' => $this->adminSidebar(),
         ]);
     }
@@ -537,6 +540,7 @@ class DashboardController extends Controller
                         $status = 'Completed';
                     }
                 }
+
                 return [
                     'id' => $exam->id,
                     'name' => $exam->name_en,
@@ -628,7 +632,8 @@ class DashboardController extends Controller
         $institution = null;
         try {
             $institution = Institution::query()->orderBy('id')->first();
-        } catch (\Throwable) {}
+        } catch (\Throwable) {
+        }
 
         $activeSession = AcademicSession::where('is_active', true)->first();
 
@@ -690,9 +695,9 @@ class DashboardController extends Controller
             $groups[] = [
                 'title' => __('ui.sidebar.children'),
                 'items' => [
-                    ['label' => __('ui.sidebar.results'), 'href' => '/parent/results', 'match' => 'parent/results', 'icon' => 'sparkles'],
-                    ['label' => __('ui.sidebar.admit_cards'), 'href' => '/parent/admit-cards', 'match' => 'parent/admit-cards', 'icon' => 'graduation-cap'],
-                    ['label' => __('ui.sidebar.fees'), 'href' => '/parent/fees', 'match' => 'parent/fees', 'icon' => 'wallet'],
+                    ['label' => __('ui.sidebar.results'), 'href' => '/parent/results', 'match' => ['parent/results', 'parent/children/*/results'], 'icon' => 'sparkles'],
+                    ['label' => __('ui.sidebar.admit_cards'), 'href' => '/parent/admit-cards', 'match' => ['parent/admit-cards', 'parent/children/*/admit-cards'], 'icon' => 'graduation-cap'],
+                    ['label' => __('ui.sidebar.fees'), 'href' => '/parent/fees', 'match' => ['parent/fees', 'parent/children/*/fees'], 'icon' => 'wallet'],
                     ['label' => __('ui.sidebar.class_routine'), 'href' => '/parent/routine', 'match' => 'parent/routine', 'icon' => 'calendar'],
                     ['label' => __('ui.sidebar.homework'), 'href' => '/parent/homework', 'match' => 'parent/homework', 'icon' => 'book-open'],
                     ['label' => __('ui.sidebar.leave_requests'), 'href' => '/parent/leaves', 'match' => 'parent/leaves', 'icon' => 'list'],
@@ -706,6 +711,17 @@ class DashboardController extends Controller
                 $unreadBadge = UserNotification::query()->forUser($authUser)->whereNull('read_at')->count();
             }
         } catch (\Throwable) {
+        }
+
+        // Composing/managing notices is restricted to admins, so only admins
+        // get the shortcut in the sidebar.
+        $communicationItems = [
+            ['label' => __('ui.sidebar.sms_email'), 'href' => '/admin/communication/messages', 'match' => 'admin/communication/messages', 'icon' => 'mail'],
+            ['label' => __('ui.sidebar.notice_board'), 'href' => '/notices', 'match' => 'notices', 'icon' => 'megaphone'],
+        ];
+
+        if ($role === 'admin') {
+            $communicationItems[] = ['label' => __('ui.sidebar.manage_notices'), 'href' => '/admin/posts/notice', 'match' => 'admin/posts/notice', 'icon' => 'pencil'];
         }
 
         return [
@@ -743,18 +759,14 @@ class DashboardController extends Controller
                     ['label' => __('ui.sidebar.certificates'), 'href' => '/admin/certificates', 'match' => 'admin/certificates', 'icon' => 'graduation-cap'],
                     ['label' => __('ui.sidebar.document_templates'), 'href' => '/admin/templates', 'match' => 'admin/templates', 'icon' => 'layers'],
                     ['label' => __('ui.sidebar.fee_structures'), 'href' => '/admin/fees/structures', 'match' => 'admin/fees/structures', 'icon' => 'wallet'],
-                    ['label' => __('ui.sidebar.fee_invoices'), 'href' => '/admin/fees/invoices', 'match' => 'admin/fees/invoices', 'icon' => 'list'],
+                    ['label' => __('ui.sidebar.fee_invoices'), 'href' => '/admin/fees/invoices', 'match' => ['admin/fees/invoices', 'admin/fees/payments/*'], 'icon' => 'list'],
                     ['label' => __('ui.sidebar.attendance'), 'href' => '/admin/attendance', 'match' => 'admin/attendance', 'icon' => 'check'],
                     ['label' => __('ui.sidebar.zkteco'), 'href' => '/admin/settings/zkteco', 'match' => 'admin/settings/zkteco', 'icon' => 'server'],
                 ],
             ],
             [
                 'title' => __('ui.sidebar.communication'),
-                'items' => [
-                    ['label' => __('ui.sidebar.sms_email'), 'href' => '/admin/communication/messages', 'match' => 'admin/communication/messages', 'icon' => 'mail'],
-                    ['label' => __('ui.sidebar.notice_board'), 'href' => '/notices', 'match' => 'notices', 'icon' => 'megaphone'],
-                    ['label' => __('ui.sidebar.manage_notices'), 'href' => '/admin/posts/notice', 'match' => 'admin/posts/notice', 'icon' => 'pencil'],
-                ],
+                'items' => $communicationItems,
             ],
             [
                 'title' => __('ui.sidebar.system'),

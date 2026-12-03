@@ -1,7 +1,11 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import AppIcon from '@/components/AppIcon';
-import type { SidebarItem, SidebarGroup as SidebarGroupType } from '@/types/sidebar';
+import { bestMatchScore } from '@/lib/navigation';
+import type {
+    SidebarItem,
+    SidebarGroup as SidebarGroupType,
+} from '@/types/sidebar';
 
 interface SidebarGroupProps {
     groups: SidebarGroupType[];
@@ -17,15 +21,40 @@ export default function SidebarGroup({
     const page = usePage();
     const currentUrl = page.url;
 
-    function isActive(item: SidebarItem): boolean {
+    // Score every item, then highlight only the most specific match so
+    // nested routes such as /admin/exams/schedules do not also light up
+    // the parent /admin/exams link.
+    const activeScores = useMemo(
+        () =>
+            groups.map((group) =>
+                group.items.map((item) =>
+                    item.active !== undefined
+                        ? -1
+                        : bestMatchScore(currentUrl, item.match, item.href),
+                ),
+            ),
+        [groups, currentUrl],
+    );
+
+    const bestScore = useMemo(
+        () =>
+            activeScores.reduce(
+                (best, groupScores) =>
+                    groupScores.reduce(
+                        (groupBest, score) => Math.max(groupBest, score),
+                        best,
+                    ),
+                -1,
+            ),
+        [activeScores],
+    );
+
+    function isActive(item: SidebarItem, score: number): boolean {
         if (item.active !== undefined) {
             return item.active;
         }
-        const match = item.match ?? item.href.replace(/^\//, '');
-        if (match === '' || match === '/') {
-            return currentUrl === '/';
-        }
-        return currentUrl === `/${match}` || currentUrl.startsWith(`/${match}/`);
+
+        return score >= 0 && score === bestScore;
     }
 
     function linkClass(active: boolean): string {
@@ -47,7 +76,7 @@ export default function SidebarGroup({
                         </p>
                     )}
                     {group.items.map((item, i) => {
-                        const active = isActive(item);
+                        const active = isActive(item, activeScores[gi][i]);
                         return (
                             <Link
                                 key={`${gi}-${i}-${item.href}`}
@@ -62,7 +91,9 @@ export default function SidebarGroup({
                                     className={`h-5 w-5 shrink-0 ${active ? 'text-white' : 'text-slate-400 group-hover:text-white'}`}
                                 />
                                 {!collapsed && (
-                                    <span className="flex-1 truncate">{item.label}</span>
+                                    <span className="flex-1 truncate">
+                                        {item.label}
+                                    </span>
                                 )}
                                 {!collapsed && item.badge && (
                                     <span className="ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent-600 px-1.5 text-[10px] font-semibold text-white">

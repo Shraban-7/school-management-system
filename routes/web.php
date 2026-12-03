@@ -139,11 +139,13 @@ Route::middleware('auth')->group(function (): void {
             ]);
 
         Route::get('/admin/admissions', [AdmissionController::class, 'index'])->name('admin.admissions.index');
+        Route::get('/admin/admissions/create', [AdmissionController::class, 'create'])->name('admin.admissions.create');
         Route::post('/admin/admissions', [AdmissionController::class, 'store'])->name('admin.admissions.store');
         Route::put('/admin/admissions/settings', [AdmissionController::class, 'updateSettings'])->name('admin.admissions.settings');
         Route::get('/admin/admissions/blank-form/print', [AdmissionController::class, 'printBlankForm'])->name('admin.admissions.blank.print');
         Route::get('/admin/admissions/blank-form/pdf', [AdmissionController::class, 'downloadBlankFormPdf'])->name('admin.admissions.blank.pdf');
         Route::get('/admin/admissions/circular/pdf', [AdmissionController::class, 'downloadCircularPdf'])->name('admin.admissions.circular.pdf');
+        Route::get('/admin/admissions/{admission}/edit', [AdmissionController::class, 'edit'])->name('admin.admissions.edit');
         Route::put('/admin/admissions/{admission}', [AdmissionController::class, 'update'])->name('admin.admissions.update');
         Route::delete('/admin/admissions/{admission}', [AdmissionController::class, 'destroy'])->name('admin.admissions.destroy');
         Route::post('/admin/admissions/{admission}/enroll', [AdmissionController::class, 'enroll'])->name('admin.admissions.enroll');

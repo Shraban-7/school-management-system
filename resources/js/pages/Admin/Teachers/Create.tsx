@@ -1,7 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import AppIcon from '@/components/AppIcon';
+import {
+    Field,
+    SectionHeader,
+    SelectInput,
+    SubHeading,
+    TextArea,
+    TextInput,
+} from '@/components/FormFields';
 import { useSidebarStack } from '@/composables/useNavStack';
 import type { SidebarConfig } from '@/types/sidebar';
 
@@ -11,7 +19,57 @@ interface Props {
     designations: string[];
 }
 
-export default function TeachersCreate({ sidebar, genders, designations }: Props) {
+const STEPS = [
+    {
+        key: 'details',
+        label: 'Teacher details',
+        shortLabel: 'Details',
+        icon: 'user',
+    },
+    {
+        key: 'family',
+        label: 'Family & address',
+        shortLabel: 'Family',
+        icon: 'users',
+    },
+    {
+        key: 'employment',
+        label: 'Employment & background',
+        shortLabel: 'Employment',
+        icon: 'briefcase',
+    },
+] as const;
+
+/** Fields belonging to each step — used to jump to the right step on server errors. */
+const STEP_FIELDS: string[][] = [
+    [
+        'name_en',
+        'name_bn',
+        'gender',
+        'designation',
+        'mobile',
+        'email',
+        'date_of_birth',
+        'religion',
+        'nid_number',
+        'photo',
+    ],
+    ['father_name', 'mother_name', 'address_present', 'address_permanent'],
+    ['qualification', 'subject_specialization', 'joining_date', 'is_active'],
+];
+
+const REQUIRED_FIELDS = ['name_en', 'name_bn', 'gender', 'designation'];
+
+function stepForField(field: string): number {
+    const index = STEP_FIELDS.findIndex((fields) => fields.includes(field));
+    return index === -1 ? 0 : index;
+}
+
+export default function TeachersCreate({
+    sidebar,
+    genders,
+    designations,
+}: Props) {
     const sidebarStack = useSidebarStack();
     useEffect(() => {
         sidebarStack.set(sidebar);
@@ -37,25 +95,101 @@ export default function TeachersCreate({ sidebar, genders, designations }: Props
         address_present: '',
         address_permanent: '',
         joining_date: '',
-        is_active: false,
+        is_active: true,
     });
 
     const [photoFile, setPhotoFile] = useState<File | null>(null);
     const [photoPreview, setPhotoPreview] = useState<string | null>(null);
     const [errors, setErrors] = useState<Record<string, string>>({});
+    const [step, setStep] = useState(0);
+    const [processing, setProcessing] = useState(false);
+
+    // Revoke the previous preview URL whenever it changes or the page unmounts.
+    useEffect(() => {
+        return () => {
+            if (photoPreview) {
+                URL.revokeObjectURL(photoPreview);
+            }
+        };
+    }, [photoPreview]);
+
+    function goToStep(next: number) {
+        setStep(next);
+        if (typeof window !== 'undefined') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    }
+
+    function updateField(key: string, value: any) {
+        setForm((prev) => ({ ...prev, [key]: value }));
+
+        // Clear the error for this field as soon as the user fixes it.
+        setErrors((prev) => {
+            if (!prev[key]) {
+                return prev;
+            }
+            const next = { ...prev };
+            delete next[key];
+            return next;
+        });
+    }
 
     function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
         const file = e.target.files?.[0] ?? null;
         setPhotoFile(file);
-        if (file) {
-            setPhotoPreview(URL.createObjectURL(file));
-        } else {
-            setPhotoPreview(null);
-        }
+        setPhotoPreview(file ? URL.createObjectURL(file) : null);
+        setErrors((prev) => {
+            if (!prev.photo) {
+                return prev;
+            }
+            const next = { ...prev };
+            delete next.photo;
+            return next;
+        });
+    }
+
+    function clearPhoto() {
+        setPhotoFile(null);
+        setPhotoPreview(null);
+    }
+
+    function validateRequired(): boolean {
+        const next: Record<string, string> = {};
+
+        if (!form.name_en.trim()) next.name_en = 'Name (English) is required.';
+        if (!form.name_bn.trim()) next.name_bn = 'Name (Bangla) is required.';
+        if (!form.gender) next.gender = 'Please select a gender.';
+        if (!form.designation)
+            next.designation = 'Please select a designation.';
+
+        setErrors((prev) => {
+            const cleaned = { ...prev };
+            for (const key of REQUIRED_FIELDS) {
+                delete cleaned[key];
+            }
+            return { ...cleaned, ...next };
+        });
+
+        return Object.keys(next).length === 0;
     }
 
     function submit(e: React.FormEvent) {
         e.preventDefault();
+
+        // "Next" is a submit button too, so Enter advances the wizard.
+        if (step < STEPS.length - 1) {
+            if (step === 0 && !validateRequired()) {
+                return;
+            }
+            goToStep(step + 1);
+            return;
+        }
+
+        if (!validateRequired()) {
+            goToStep(0);
+            return;
+        }
+
         router.post(
             '/admin/teachers',
             {
@@ -65,32 +199,47 @@ export default function TeachersCreate({ sidebar, genders, designations }: Props
             },
             {
                 forceFormData: true,
+                preserveState: true,
+                onStart: () => setProcessing(true),
+                onFinish: () => setProcessing(false),
                 onError: (err) => {
                     setErrors(err);
+                    const keys = Object.keys(err);
+                    if (keys.length > 0) {
+                        goToStep(Math.min(...keys.map(stepForField)));
+                    }
                 },
             },
         );
     }
 
+    const hasErrors = Object.keys(errors).length > 0;
+    const progress = ((step + 1) / STEPS.length) * 100;
+
     return (
         <DashboardLayout>
-            <Head title="Create Teacher" />
+            <Head title="Add teacher" />
 
-            <div className="space-y-6">
-                <header className="flex items-center gap-4">
+            <div className="mx-auto max-w-5xl space-y-4">
+                <header className="flex items-start gap-3">
                     <Link
                         href="/admin/teachers"
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                        className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                     >
-                        <AppIcon name="arrow-left" className="h-5 w-5" />
+                        <AppIcon name="arrow-left" className="h-4 w-4" />
                     </Link>
-                    <div>
+                    <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold tracking-widest text-slate-500 uppercase dark:text-slate-400">
                             Management
                         </p>
-                        <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-slate-50">
-                            Create teacher
+                        <h1 className="mt-0.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-slate-50">
+                            Add teacher
                         </h1>
+                        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                            Enroll a teacher in three short steps.{' '}
+                            <span className="text-rose-500">*</span> marks
+                            required fields.
+                        </p>
                     </div>
                 </header>
 
@@ -100,515 +249,650 @@ export default function TeachersCreate({ sidebar, genders, designations }: Props
                     </div>
                 )}
 
-                <form onSubmit={submit} className="space-y-8">
-                    <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                        <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-slate-100">
-                            Personal information
-                        </h2>
+                {/* Step indicator */}
+                <div className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                    <ol className="flex items-center gap-1.5">
+                        {STEPS.map((s, index) => {
+                            const isActive = index === step;
+                            const isDone = index < step;
 
-                        {/* Optional Teacher Photo */}
-                        <div className="mb-6 flex flex-col gap-4 rounded-lg border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-950/50">
-                            <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-700 dark:bg-slate-900">
-                                {photoPreview ? (
-                                    <img
-                                        src={photoPreview}
-                                        alt="Teacher photo preview"
-                                        className="h-full w-full object-cover"
-                                    />
-                                ) : (
-                                    <span className="text-xs font-medium text-slate-400">No Photo</span>
-                                )}
-                            </div>
-                            <div className="flex-1 space-y-1.5">
-                                <label
-                                    htmlFor="teacher_photo"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                                >
-                                    Teacher Photo <span className="text-xs font-normal text-slate-400">(Optional)</span>
-                                </label>
-                                <p className="text-xs text-slate-500 dark:text-slate-400">
-                                    Used on Teacher List and Teacher Profile. JPG, PNG, or WebP up to 2MB.
-                                </p>
-                                <div className="flex flex-wrap items-center gap-2 pt-1">
-                                    <input
-                                        id="teacher_photo"
-                                        type="file"
-                                        accept="image/*"
-                                        onChange={handlePhotoChange}
-                                        className="block w-full max-w-xs text-xs text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-accent-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-accent-700 hover:file:bg-accent-100 dark:text-slate-300 dark:file:bg-accent-950/50 dark:file:text-accent-300"
-                                    />
-                                    {photoPreview && (
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setPhotoFile(null);
-                                                setPhotoPreview(null);
-                                            }}
-                                            className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:border-slate-700 dark:hover:bg-rose-950/30"
+                            return (
+                                <li key={s.key} className="min-w-0 flex-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => goToStep(index)}
+                                        aria-current={
+                                            isActive ? 'step' : undefined
+                                        }
+                                        className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition ${
+                                            isActive
+                                                ? 'bg-accent-50 dark:bg-accent-950/40'
+                                                : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                                        }`}
+                                    >
+                                        <span
+                                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                                                isActive
+                                                    ? 'bg-accent-600 text-white'
+                                                    : isDone
+                                                      ? 'bg-emerald-500 text-white'
+                                                      : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                                            }`}
                                         >
-                                            Clear
-                                        </button>
+                                            {isDone ? (
+                                                <AppIcon
+                                                    name="check"
+                                                    className="h-3.5 w-3.5"
+                                                />
+                                            ) : (
+                                                index + 1
+                                            )}
+                                        </span>
+                                        <span
+                                            className={`min-w-0 truncate text-xs font-semibold sm:text-sm ${
+                                                isActive
+                                                    ? 'text-accent-700 dark:text-accent-300'
+                                                    : 'text-slate-600 dark:text-slate-300'
+                                            }`}
+                                        >
+                                            <span className="hidden sm:inline">
+                                                {s.label}
+                                            </span>
+                                            <span className="sm:hidden">
+                                                {s.shortLabel}
+                                            </span>
+                                        </span>
+                                    </button>
+                                </li>
+                            );
+                        })}
+                    </ol>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                        <div
+                            className="h-full rounded-full bg-accent-600 transition-all duration-300"
+                            style={{ width: `${progress}%` }}
+                        />
+                    </div>
+                </div>
+
+                {hasErrors && (
+                    <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+                        <AppIcon
+                            name="alert-circle"
+                            className="mt-0.5 h-4 w-4 shrink-0"
+                        />
+                        <span>
+                            Please fix the highlighted fields before continuing.
+                        </span>
+                    </div>
+                )}
+
+                <form onSubmit={submit} noValidate>
+                    {/* STEP 1 — Teacher details */}
+                    {step === 0 && (
+                        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+                            <SectionHeader
+                                icon="user"
+                                title="Teacher details"
+                                description="Identity, role and contact information."
+                            />
+
+                            {/* Compact photo uploader */}
+                            <div className="mt-4 flex flex-col gap-3 rounded-lg border border-dashed border-slate-300 bg-slate-50/60 p-3 sm:flex-row sm:items-center dark:border-slate-700 dark:bg-slate-950/40">
+                                <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+                                    {photoPreview ? (
+                                        <img
+                                            src={photoPreview}
+                                            alt="Teacher photo preview"
+                                            className="h-full w-full object-cover"
+                                        />
+                                    ) : (
+                                        <AppIcon
+                                            name="user"
+                                            className="h-6 w-6 text-slate-300 dark:text-slate-600"
+                                        />
                                     )}
                                 </div>
-                                {errors.photo && (
-                                    <p className="text-xs text-rose-500">{errors.photo}</p>
-                                )}
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <input
+                                            id="teacher_photo"
+                                            type="file"
+                                            accept="image/*"
+                                            onChange={handlePhotoChange}
+                                            className="peer sr-only"
+                                        />
+                                        <label
+                                            htmlFor="teacher_photo"
+                                            className="cursor-pointer rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition peer-focus-visible:ring-2 peer-focus-visible:ring-accent-500/50 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                                        >
+                                            {photoPreview
+                                                ? 'Change photo'
+                                                : 'Choose photo'}
+                                        </label>
+                                        {photoPreview && (
+                                            <button
+                                                type="button"
+                                                onClick={clearPhoto}
+                                                className="rounded-md px-2 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30"
+                                            >
+                                                Remove
+                                            </button>
+                                        )}
+                                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                            Optional · JPG, PNG or WebP · max
+                                            2MB
+                                        </span>
+                                    </div>
+                                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                        Used on the teacher list and profile.
+                                    </p>
+                                    {errors.photo && (
+                                        <p className="mt-1 text-xs text-rose-500">
+                                            {errors.photo}
+                                        </p>
+                                    )}
+                                </div>
                             </div>
-                        </div>
 
-                        <div className="grid gap-6 sm:grid-cols-2">
-                            <div>
-                                <label
+                            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                <Field
+                                    label="Name (English)"
                                     htmlFor="name_en"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                                    required
+                                    error={errors.name_en}
                                 >
-                                    Name (English) <span className="text-rose-500">*</span>
-                                </label>
-                                <input
-                                    id="name_en"
-                                    value={form.name_en}
-                                    onChange={(e) =>
-                                        setForm({ ...form, name_en: e.target.value })
-                                    }
-                                    type="text"
-                                    className={`mt-1 block w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:bg-slate-950 dark:text-slate-100 ${
-                                        errors.name_en
-                                            ? 'border-rose-500 dark:border-rose-500'
-                                            : 'border-slate-200 dark:border-slate-700'
-                                    }`}
-                                />
-                                {errors.name_en && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.name_en}
-                                    </p>
-                                )}
-                            </div>
+                                    <TextInput
+                                        id="name_en"
+                                        value={form.name_en}
+                                        onChange={(e) =>
+                                            updateField(
+                                                'name_en',
+                                                e.target.value,
+                                            )
+                                        }
+                                        type="text"
+                                        placeholder="e.g. Farhana Yasmin"
+                                        autoComplete="off"
+                                        invalid={!!errors.name_en}
+                                    />
+                                </Field>
 
-                            <div>
-                                <label
+                                <Field
+                                    label="Name (Bangla)"
                                     htmlFor="name_bn"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                                    required
+                                    error={errors.name_bn}
                                 >
-                                    Name (Bangla) <span className="text-rose-500">*</span>
-                                </label>
-                                <input
-                                    id="name_bn"
-                                    value={form.name_bn}
-                                    onChange={(e) =>
-                                        setForm({ ...form, name_bn: e.target.value })
-                                    }
-                                    type="text"
-                                    className={`mt-1 block w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:bg-slate-950 dark:text-slate-100 ${
-                                        errors.name_bn
-                                            ? 'border-rose-500 dark:border-rose-500'
-                                            : 'border-slate-200 dark:border-slate-700'
-                                    }`}
-                                />
-                                {errors.name_bn && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.name_bn}
-                                    </p>
-                                )}
-                            </div>
+                                    <TextInput
+                                        id="name_bn"
+                                        value={form.name_bn}
+                                        onChange={(e) =>
+                                            updateField(
+                                                'name_bn',
+                                                e.target.value,
+                                            )
+                                        }
+                                        type="text"
+                                        placeholder="যেমন: ফারহানা ইয়াসমিন"
+                                        invalid={!!errors.name_bn}
+                                    />
+                                </Field>
 
-                            <div>
-                                <label
+                                <Field
+                                    label="Gender"
                                     htmlFor="gender"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                                    required
+                                    error={errors.gender}
                                 >
-                                    Gender <span className="text-rose-500">*</span>
-                                </label>
-                                <select
-                                    id="gender"
-                                    value={form.gender}
-                                    onChange={(e) =>
-                                        setForm({ ...form, gender: e.target.value })
-                                    }
-                                    className={`mt-1 block w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:bg-slate-950 dark:text-slate-100 ${
-                                        errors.gender
-                                            ? 'border-rose-500 dark:border-rose-500'
-                                            : 'border-slate-200 dark:border-slate-700'
-                                    }`}
-                                >
-                                    <option value="" disabled>
-                                        Select gender
-                                    </option>
-                                    {genders.map((g) => (
-                                        <option key={g} value={g}>
-                                            {g}
+                                    <SelectInput
+                                        id="gender"
+                                        value={form.gender}
+                                        onChange={(e) =>
+                                            updateField(
+                                                'gender',
+                                                e.target.value,
+                                            )
+                                        }
+                                        invalid={!!errors.gender}
+                                    >
+                                        <option value="" disabled>
+                                            Select gender
                                         </option>
-                                    ))}
-                                </select>
-                                {errors.gender && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.gender}
-                                    </p>
-                                )}
-                            </div>
+                                        {genders.map((g) => (
+                                            <option key={g} value={g}>
+                                                {g}
+                                            </option>
+                                        ))}
+                                    </SelectInput>
+                                </Field>
 
-                            <div>
-                                <label
-                                    htmlFor="date_of_birth"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                                >
-                                    Date of birth
-                                </label>
-                                <input
-                                    id="date_of_birth"
-                                    value={form.date_of_birth}
-                                    onChange={(e) =>
-                                        setForm({ ...form, date_of_birth: e.target.value })
-                                    }
-                                    type="date"
-                                    className="mt-1 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                                />
-                                {errors.date_of_birth && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.date_of_birth}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div>
-                                <label
-                                    htmlFor="religion"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                                >
-                                    Religion
-                                </label>
-                                <input
-                                    id="religion"
-                                    value={form.religion}
-                                    onChange={(e) =>
-                                        setForm({ ...form, religion: e.target.value })
-                                    }
-                                    type="text"
-                                    className="mt-1 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                                />
-                                {errors.religion && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.religion}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div>
-                                <label
-                                    htmlFor="mobile"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                                >
-                                    Mobile <span className="text-rose-500">*</span>
-                                </label>
-                                <input
-                                    id="mobile"
-                                    value={form.mobile}
-                                    onChange={(e) =>
-                                        setForm({ ...form, mobile: e.target.value })
-                                    }
-                                    type="text"
-                                    className={`mt-1 block w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:bg-slate-950 dark:text-slate-100 ${
-                                        errors.mobile
-                                            ? 'border-rose-500 dark:border-rose-500'
-                                            : 'border-slate-200 dark:border-slate-700'
-                                    }`}
-                                />
-                                {errors.mobile && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.mobile}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div>
-                                <label
-                                    htmlFor="email"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                                >
-                                    Email
-                                </label>
-                                <input
-                                    id="email"
-                                    value={form.email}
-                                    onChange={(e) =>
-                                        setForm({ ...form, email: e.target.value })
-                                    }
-                                    type="email"
-                                    className="mt-1 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                                />
-                                {errors.email && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.email}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div>
-                                <label
-                                    htmlFor="nid_number"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                                >
-                                    NID number
-                                </label>
-                                <input
-                                    id="nid_number"
-                                    value={form.nid_number}
-                                    onChange={(e) =>
-                                        setForm({ ...form, nid_number: e.target.value })
-                                    }
-                                    type="text"
-                                    className="mt-1 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                                />
-                                {errors.nid_number && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.nid_number}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div>
-                                <label
-                                    htmlFor="father_name"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                                >
-                                    Father's name
-                                </label>
-                                <input
-                                    id="father_name"
-                                    value={form.father_name}
-                                    onChange={(e) =>
-                                        setForm({ ...form, father_name: e.target.value })
-                                    }
-                                    type="text"
-                                    className="mt-1 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                                />
-                                {errors.father_name && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.father_name}
-                                    </p>
-                                )}
-                            </div>
-
-                            <div>
-                                <label
-                                    htmlFor="mother_name"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-                                >
-                                    Mother's name
-                                </label>
-                                <input
-                                    id="mother_name"
-                                    value={form.mother_name}
-                                    onChange={(e) =>
-                                        setForm({ ...form, mother_name: e.target.value })
-                                    }
-                                    type="text"
-                                    className="mt-1 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                                />
-                                {errors.mother_name && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.mother_name}
-                                    </p>
-                                )}
-                            </div>
-                        </div>
-                    </section>
-
-                    <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                        <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-slate-100">
-                            Employment &amp; academic details
-                        </h2>
-
-                        <div className="grid gap-6 sm:grid-cols-2">
-                            <div>
-                                <label
+                                <Field
+                                    label="Designation"
                                     htmlFor="designation"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                                    required
+                                    error={errors.designation}
                                 >
-                                    Designation <span className="text-rose-500">*</span>
-                                </label>
-                                <select
-                                    id="designation"
-                                    value={form.designation}
-                                    onChange={(e) =>
-                                        setForm({ ...form, designation: e.target.value })
-                                    }
-                                    className={`mt-1 block w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:bg-slate-950 dark:text-slate-100 ${
-                                        errors.designation
-                                            ? 'border-rose-500 dark:border-rose-500'
-                                            : 'border-slate-200 dark:border-slate-700'
-                                    }`}
-                                >
-                                    <option value="" disabled>
-                                        Select designation
-                                    </option>
-                                    {designations.map((d) => (
-                                        <option key={d} value={d}>
-                                            {d}
+                                    <SelectInput
+                                        id="designation"
+                                        value={form.designation}
+                                        onChange={(e) =>
+                                            updateField(
+                                                'designation',
+                                                e.target.value,
+                                            )
+                                        }
+                                        invalid={!!errors.designation}
+                                    >
+                                        <option value="" disabled>
+                                            Select designation
                                         </option>
-                                    ))}
-                                </select>
-                                {errors.designation && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.designation}
-                                    </p>
-                                )}
-                            </div>
+                                        {designations.map((d) => (
+                                            <option key={d} value={d}>
+                                                {d}
+                                            </option>
+                                        ))}
+                                    </SelectInput>
+                                </Field>
 
-                            <div>
-                                <label
-                                    htmlFor="qualification"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                                <Field
+                                    label="Mobile"
+                                    htmlFor="mobile"
+                                    error={errors.mobile}
                                 >
-                                    Qualification
-                                </label>
-                                <input
-                                    id="qualification"
-                                    value={form.qualification}
-                                    onChange={(e) =>
-                                        setForm({ ...form, qualification: e.target.value })
-                                    }
-                                    type="text"
-                                    className="mt-1 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                                />
-                                {errors.qualification && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.qualification}
-                                    </p>
-                                )}
-                            </div>
+                                    <TextInput
+                                        id="mobile"
+                                        value={form.mobile}
+                                        onChange={(e) =>
+                                            updateField(
+                                                'mobile',
+                                                e.target.value,
+                                            )
+                                        }
+                                        type="tel"
+                                        placeholder="017XXXXXXXX"
+                                        inputMode="tel"
+                                        invalid={!!errors.mobile}
+                                    />
+                                </Field>
 
-                            <div>
-                                <label
-                                    htmlFor="subject_specialization"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                                <Field
+                                    label="Email"
+                                    htmlFor="email"
+                                    error={errors.email}
                                 >
-                                    Subject specialization
-                                </label>
-                                <input
-                                    id="subject_specialization"
-                                    value={form.subject_specialization}
-                                    onChange={(e) =>
-                                        setForm({
-                                            ...form,
-                                            subject_specialization: e.target.value,
-                                        })
-                                    }
-                                    type="text"
-                                    className="mt-1 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                                />
-                                {errors.subject_specialization && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.subject_specialization}
-                                    </p>
-                                )}
-                            </div>
+                                    <TextInput
+                                        id="email"
+                                        value={form.email}
+                                        onChange={(e) =>
+                                            updateField('email', e.target.value)
+                                        }
+                                        type="email"
+                                        placeholder="name@school.edu"
+                                        invalid={!!errors.email}
+                                    />
+                                </Field>
 
-                            <div>
-                                <label
-                                    htmlFor="joining_date"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                                <Field
+                                    label="Date of birth"
+                                    htmlFor="date_of_birth"
+                                    error={errors.date_of_birth}
                                 >
-                                    Joining date
-                                </label>
-                                <input
-                                    id="joining_date"
-                                    value={form.joining_date}
-                                    onChange={(e) =>
-                                        setForm({ ...form, joining_date: e.target.value })
-                                    }
-                                    type="date"
-                                    className="mt-1 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                                />
-                                {errors.joining_date && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.joining_date}
-                                    </p>
-                                )}
-                            </div>
+                                    <TextInput
+                                        id="date_of_birth"
+                                        value={form.date_of_birth}
+                                        onChange={(e) =>
+                                            updateField(
+                                                'date_of_birth',
+                                                e.target.value,
+                                            )
+                                        }
+                                        type="date"
+                                        invalid={!!errors.date_of_birth}
+                                    />
+                                </Field>
 
-                            <div>
-                                <label
-                                    htmlFor="address_present"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                                <Field
+                                    label="Religion"
+                                    htmlFor="religion"
+                                    error={errors.religion}
                                 >
-                                    Present address
-                                </label>
-                                <textarea
-                                    id="address_present"
-                                    value={form.address_present}
-                                    onChange={(e) =>
-                                        setForm({ ...form, address_present: e.target.value })
-                                    }
-                                    rows={3}
-                                    className="mt-1 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                                />
-                                {errors.address_present && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.address_present}
-                                    </p>
-                                )}
-                            </div>
+                                    <TextInput
+                                        id="religion"
+                                        value={form.religion}
+                                        onChange={(e) =>
+                                            updateField(
+                                                'religion',
+                                                e.target.value,
+                                            )
+                                        }
+                                        type="text"
+                                        invalid={!!errors.religion}
+                                    />
+                                </Field>
 
-                            <div>
-                                <label
-                                    htmlFor="address_permanent"
-                                    className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                                <Field
+                                    label="NID number"
+                                    htmlFor="nid_number"
+                                    error={errors.nid_number}
                                 >
-                                    Permanent address
-                                </label>
-                                <textarea
-                                    id="address_permanent"
-                                    value={form.address_permanent}
-                                    onChange={(e) =>
-                                        setForm({
-                                            ...form,
-                                            address_permanent: e.target.value,
-                                        })
-                                    }
-                                    rows={3}
-                                    className="mt-1 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                                />
-                                {errors.address_permanent && (
-                                    <p className="mt-1 text-xs text-rose-500">
-                                        {errors.address_permanent}
-                                    </p>
-                                )}
+                                    <TextInput
+                                        id="nid_number"
+                                        value={form.nid_number}
+                                        onChange={(e) =>
+                                            updateField(
+                                                'nid_number',
+                                                e.target.value,
+                                            )
+                                        }
+                                        type="text"
+                                        invalid={!!errors.nid_number}
+                                    />
+                                </Field>
                             </div>
+                        </section>
+                    )}
 
-                            <div className="flex items-center gap-3">
-                                <input
-                                    id="is_active"
-                                    checked={form.is_active}
-                                    onChange={(e) =>
-                                        setForm({ ...form, is_active: e.target.checked })
-                                    }
-                                    type="checkbox"
-                                    className="h-4 w-4 rounded border-slate-300 text-accent-600 focus:ring-accent-500 dark:border-slate-600"
-                                />
-                                <label
-                                    htmlFor="is_active"
-                                    className="text-sm font-medium text-slate-700 dark:text-slate-300"
+                    {/* STEP 2 — Family & address */}
+                    {step === 1 && (
+                        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+                            <SectionHeader
+                                icon="users"
+                                title="Family & address"
+                                description="Optional — you can add or update these details later."
+                            />
+
+                            <div className="mt-4 space-y-4">
+                                <div>
+                                    <SubHeading
+                                        icon="user"
+                                        title="Family"
+                                        description="Parents or next of kin."
+                                    />
+                                    <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                                        <Field
+                                            label="Father's name"
+                                            htmlFor="father_name"
+                                            error={errors.father_name}
+                                        >
+                                            <TextInput
+                                                id="father_name"
+                                                value={form.father_name}
+                                                onChange={(e) =>
+                                                    updateField(
+                                                        'father_name',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                type="text"
+                                                invalid={!!errors.father_name}
+                                            />
+                                        </Field>
+
+                                        <Field
+                                            label="Mother's name"
+                                            htmlFor="mother_name"
+                                            error={errors.mother_name}
+                                        >
+                                            <TextInput
+                                                id="mother_name"
+                                                value={form.mother_name}
+                                                onChange={(e) =>
+                                                    updateField(
+                                                        'mother_name',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                type="text"
+                                                invalid={!!errors.mother_name}
+                                            />
+                                        </Field>
+                                    </div>
+                                </div>
+
+                                <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
+                                    <SubHeading
+                                        icon="home"
+                                        title="Address"
+                                        description="Present and permanent contact addresses."
+                                    />
+                                    <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                                        <Field
+                                            label="Present address"
+                                            htmlFor="address_present"
+                                            error={errors.address_present}
+                                        >
+                                            <TextArea
+                                                id="address_present"
+                                                value={form.address_present}
+                                                onChange={(e) =>
+                                                    updateField(
+                                                        'address_present',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                rows={3}
+                                                placeholder="House, road, area, district"
+                                                invalid={
+                                                    !!errors.address_present
+                                                }
+                                            />
+                                        </Field>
+
+                                        <Field
+                                            label="Permanent address"
+                                            htmlFor="address_permanent"
+                                            error={errors.address_permanent}
+                                        >
+                                            <TextArea
+                                                id="address_permanent"
+                                                value={form.address_permanent}
+                                                onChange={(e) =>
+                                                    updateField(
+                                                        'address_permanent',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                rows={3}
+                                                placeholder="House, road, area, district"
+                                                invalid={
+                                                    !!errors.address_permanent
+                                                }
+                                            />
+                                        </Field>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+                    )}
+
+                    {/* STEP 3 — Employment & background */}
+                    {step === 2 && (
+                        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+                            <SectionHeader
+                                icon="briefcase"
+                                title="Employment & background"
+                                description="Optional — qualifications, specialization and joining details."
+                            />
+
+                            <div className="mt-4 space-y-4">
+                                <div>
+                                    <SubHeading
+                                        icon="graduation-cap"
+                                        title="Academic"
+                                        description="Highest qualification and teaching subject."
+                                    />
+                                    <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                                        <Field
+                                            label="Qualification"
+                                            htmlFor="qualification"
+                                            error={errors.qualification}
+                                        >
+                                            <TextInput
+                                                id="qualification"
+                                                value={form.qualification}
+                                                onChange={(e) =>
+                                                    updateField(
+                                                        'qualification',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                type="text"
+                                                placeholder="e.g. M.Sc in Mathematics"
+                                                invalid={!!errors.qualification}
+                                            />
+                                        </Field>
+
+                                        <Field
+                                            label="Subject specialization"
+                                            htmlFor="subject_specialization"
+                                            error={
+                                                errors.subject_specialization
+                                            }
+                                        >
+                                            <TextInput
+                                                id="subject_specialization"
+                                                value={
+                                                    form.subject_specialization
+                                                }
+                                                onChange={(e) =>
+                                                    updateField(
+                                                        'subject_specialization',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                type="text"
+                                                placeholder="e.g. Mathematics, Physics"
+                                                invalid={
+                                                    !!errors.subject_specialization
+                                                }
+                                            />
+                                        </Field>
+                                    </div>
+                                </div>
+
+                                <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
+                                    <SubHeading
+                                        icon="calendar"
+                                        title="Employment"
+                                        description="Joining date and account status."
+                                    />
+                                    <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                                        <Field
+                                            label="Joining date"
+                                            htmlFor="joining_date"
+                                            error={errors.joining_date}
+                                        >
+                                            <TextInput
+                                                id="joining_date"
+                                                value={form.joining_date}
+                                                onChange={(e) =>
+                                                    updateField(
+                                                        'joining_date',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                type="date"
+                                                invalid={!!errors.joining_date}
+                                            />
+                                        </Field>
+                                    </div>
+                                </div>
+
+                                <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
+                                    <label
+                                        htmlFor="is_active"
+                                        className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 transition hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950/40 dark:hover:bg-slate-950/70"
+                                    >
+                                        <input
+                                            id="is_active"
+                                            checked={form.is_active}
+                                            onChange={(e) =>
+                                                updateField(
+                                                    'is_active',
+                                                    e.target.checked,
+                                                )
+                                            }
+                                            type="checkbox"
+                                            className="h-4 w-4 rounded border-slate-300 text-accent-600 focus:ring-accent-500 dark:border-slate-600"
+                                        />
+                                        <span className="min-w-0">
+                                            <span className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                                                Active teacher
+                                            </span>
+                                            <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                                                Inactive teachers are hidden
+                                                from routine and attendance
+                                                duties.
+                                            </span>
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+                        </section>
+                    )}
+
+                    {/* Sticky action bar */}
+                    <div className="sticky bottom-4 z-20 mt-3 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg shadow-slate-900/5 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+                        <div className="flex items-center justify-between gap-3">
+                            {step === 0 ? (
+                                <Link
+                                    href="/admin/teachers"
+                                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
                                 >
-                                    Active teacher
-                                </label>
+                                    Cancel
+                                </Link>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={() => goToStep(step - 1)}
+                                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                                >
+                                    <AppIcon
+                                        name="chevron-left"
+                                        className="h-4 w-4"
+                                    />
+                                    Back
+                                </button>
+                            )}
+
+                            <div className="flex items-center gap-2">
+                                <span className="hidden text-xs font-medium text-slate-500 sm:inline dark:text-slate-400">
+                                    Step {step + 1} of {STEPS.length}
+                                </span>
+
+                                {step < STEPS.length - 1 ? (
+                                    <button
+                                        type="submit"
+                                        className="inline-flex items-center gap-1.5 rounded-md bg-accent-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-700"
+                                    >
+                                        Next
+                                        <AppIcon
+                                            name="chevron-right"
+                                            className="h-4 w-4"
+                                        />
+                                    </button>
+                                ) : (
+                                    <button
+                                        type="submit"
+                                        disabled={processing}
+                                        className="inline-flex items-center gap-1.5 rounded-md bg-accent-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-700 disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                        <AppIcon
+                                            name={
+                                                processing ? 'refresh' : 'check'
+                                            }
+                                            className={`h-4 w-4 ${
+                                                processing ? 'animate-spin' : ''
+                                            }`}
+                                        />
+                                        {processing
+                                            ? 'Saving…'
+                                            : 'Create teacher'}
+                                    </button>
+                                )}
                             </div>
                         </div>
-                    </section>
-
-                    <div className="flex items-center gap-3">
-                        <button
-                            type="submit"
-                            className="inline-flex items-center gap-1.5 rounded-md bg-accent-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-700"
-                        >
-                            <AppIcon name="check" className="h-4 w-4" />
-                            Create teacher
-                        </button>
-                        <Link
-                            href="/admin/teachers"
-                            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                        >
-                            Cancel
-                        </Link>
                     </div>
                 </form>
             </div>

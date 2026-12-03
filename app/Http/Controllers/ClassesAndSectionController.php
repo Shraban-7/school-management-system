@@ -4,8 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\ClassesAndSection;
 use App\Models\Institution;
+use App\Models\Teacher;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -40,7 +43,7 @@ class ClassesAndSectionController extends Controller
 
     public function create(): Response
     {
-        $teachers = \App\Models\Teacher::query()
+        $teachers = Teacher::query()
             ->where('is_active', true)
             ->orderBy('name_en')
             ->get(['id', 'name_en', 'designation'])
@@ -60,25 +63,72 @@ class ClassesAndSectionController extends Controller
             'version' => ['required', 'string', 'max:20'],
             'class_level' => ['required', 'string', 'max:50'],
             'group_stream' => ['nullable', 'string', 'max:50'],
-            'section_name' => ['required', 'string', 'max:30'],
+            'sections' => ['required', 'array', 'min:1'],
+            'sections.*' => ['required', 'string', 'max:30', 'distinct'],
             'shift' => ['nullable', 'in:morning,day,general'],
             'room_number' => ['nullable', 'string', 'max:20'],
             'class_teacher_id' => ['nullable', 'exists:teachers,id'],
             'capacity' => ['nullable', 'integer', 'min:1', 'max:300'],
         ]);
 
-        $validated['institution_id'] = Institution::current()->id;
-        $validated['shift'] = $validated['shift'] ?? 'general';
+        $base = [
+            'institution_id' => Institution::current()->id,
+            'version' => $validated['version'],
+            'class_level' => $validated['class_level'],
+            'group_stream' => $validated['group_stream'] ?? null,
+            'shift' => $validated['shift'] ?? 'general',
+            'room_number' => $validated['room_number'] ?? null,
+            'class_teacher_id' => $validated['class_teacher_id'] ?? null,
+            'capacity' => $validated['capacity'] ?? null,
+        ];
 
-        (new ClassesAndSection)->forceFill($validated)->save();
+        $created = 0;
+        $skipped = 0;
+
+        DB::transaction(function () use ($validated, $base, &$created, &$skipped): void {
+            foreach ($validated['sections'] as $section) {
+                $section = trim($section);
+
+                $exists = ClassesAndSection::query()
+                    ->where('institution_id', $base['institution_id'])
+                    ->where('version', $base['version'])
+                    ->where('class_level', $base['class_level'])
+                    ->where('group_stream', $base['group_stream'])
+                    ->where('shift', $base['shift'])
+                    ->where('section_name', $section)
+                    ->exists();
+
+                if ($exists) {
+                    $skipped++;
+
+                    continue;
+                }
+
+                (new ClassesAndSection)
+                    ->forceFill([...$base, 'section_name' => $section])
+                    ->save();
+
+                $created++;
+            }
+        });
+
+        if ($created === 0) {
+            $message = 'No new sections were created — the selected sections already exist.';
+        } else {
+            $message = "{$created} ".Str::plural('section', $created).' created successfully.';
+
+            if ($skipped > 0) {
+                $message .= " {$skipped} ".Str::plural('section', $skipped).' already existed and was skipped.';
+            }
+        }
 
         return to_route('admin.classes-and-sections.index')
-            ->with('flash.message', 'Class & section created successfully.');
+            ->with('flash.message', $message);
     }
 
     public function edit(ClassesAndSection $classesAndSection): Response
     {
-        $teachers = \App\Models\Teacher::query()
+        $teachers = Teacher::query()
             ->where('is_active', true)
             ->orderBy('name_en')
             ->get(['id', 'name_en', 'designation'])

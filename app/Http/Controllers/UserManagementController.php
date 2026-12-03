@@ -38,19 +38,26 @@ class UserManagementController extends Controller
                     }
                 },
             ],
-            'role' => ['required', Rule::enum(UserRole::class)],
+            'role' => [
+                'required',
+                Rule::enum(UserRole::class),
+                Rule::notIn([UserRole::ADMIN->value]),
+            ],
             'password' => ['required', 'string', Password::min(8)],
             'is_active' => ['boolean'],
         ]);
 
         $normalizedPhone = BangladeshPhone::normalize($validated['phone']) ?? trim($validated['phone']);
+        $role = $validated['role'] === UserRole::PARENT->value
+            ? UserRole::STUDENT
+            : UserRole::from($validated['role']);
 
         $user = new User;
         $user->forceFill([
             'name' => $validated['name'],
             'email' => $validated['email'] ?? null,
             'phone' => $normalizedPhone,
-            'role' => UserRole::from($validated['role']),
+            'role' => $role,
             'password' => $validated['password'],
             'is_active' => $request->boolean('is_active', true),
         ])->save();
@@ -62,6 +69,10 @@ class UserManagementController extends Controller
 
     public function update(Request $request, User $user): RedirectResponse
     {
+        if ($user->role === UserRole::ADMIN) {
+            return back()->withErrors(['role' => 'Admin / Super Admin accounts cannot be modified.']);
+        }
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
@@ -87,7 +98,11 @@ class UserManagementController extends Controller
                     }
                 },
             ],
-            'role' => ['required', Rule::enum(UserRole::class)],
+            'role' => [
+                'required',
+                Rule::enum(UserRole::class),
+                Rule::notIn([UserRole::ADMIN->value]),
+            ],
             'password' => ['nullable', 'string', Password::min(8)],
             'is_active' => ['boolean'],
         ]);
@@ -96,11 +111,15 @@ class UserManagementController extends Controller
             return back()->withErrors(['is_active' => 'You cannot deactivate your own active admin account.']);
         }
 
+        $role = $validated['role'] === UserRole::PARENT->value
+            ? UserRole::STUDENT
+            : UserRole::from($validated['role']);
+
         $attributes = [
             'name' => $validated['name'],
             'email' => $validated['email'] ?? null,
             'phone' => BangladeshPhone::normalize($validated['phone']) ?? trim($validated['phone']),
-            'role' => UserRole::from($validated['role']),
+            'role' => $role,
             'is_active' => $request->boolean('is_active', true),
         ];
 
@@ -117,8 +136,8 @@ class UserManagementController extends Controller
 
     public function toggleStatus(Request $request, User $user): RedirectResponse
     {
-        if ($user->id === $request->user()->id) {
-            return back()->withErrors(['user' => 'You cannot deactivate your own active admin account.']);
+        if ($user->id === $request->user()->id || $user->role === UserRole::ADMIN) {
+            return back()->withErrors(['user' => 'Admin / Super Admin accounts cannot be deactivated.']);
         }
 
         $user->forceFill(['is_active' => ! $user->is_active])->save();
@@ -136,8 +155,8 @@ class UserManagementController extends Controller
 
     public function destroy(Request $request, User $user): RedirectResponse
     {
-        if ($user->id === $request->user()->id) {
-            return back()->withErrors(['user' => 'You cannot delete your own account.']);
+        if ($user->id === $request->user()->id || $user->role === UserRole::ADMIN) {
+            return back()->withErrors(['user' => 'Admin / Super Admin accounts cannot be deleted.']);
         }
 
         $label = $user->name;
